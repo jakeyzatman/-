@@ -1,0 +1,2315 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>מוקד 101 - מערכת משודרגת PRO</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<style>
+  :root{
+    --accent:#c0392b; --netan:#e74c3c; --dachuf:#3498db; --noturgent:#f1c40f;
+    --bg:#f0f2f5; --selected:#d1e7ff; --success:#27ae60; --text:#2c3e50; --irregular: #f39c12;
+  }
+  body{margin:0; font-family: 'Segoe UI', system-ui, sans-serif; background:var(--bg); height:100vh; overflow:hidden; color:var(--text)}
+  
+  /* Layout Grid */
+  .layout{display:grid; grid-template-columns:320px 1fr 400px; gap:12px; padding:12px; height:100vh; box-sizing:border-box}
+  
+  /* Panels */
+  .panel{background:#fff; border-radius:8px; padding:12px; box-shadow:0 2px 10px rgba(0,0,0,0.05); overflow-y:auto; display:flex; flex-direction:column}
+  
+  header{background:var(--accent); color:#fff; padding:10px; text-align:center; font-weight:bold; border-radius:6px; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center}
+  
+  h2{margin:0 0 10px 0; font-size:16px; border-bottom:2px solid #eee; padding-bottom:5px; color:var(--accent)}
+
+  /* Cards */
+  .card{border:1px solid #e2e8f0; border-radius:6px; padding:10px; margin-bottom:6px; cursor:pointer; background:#fff; transition:0.2s; position:relative}
+  .card:hover{border-color:var(--accent); background:#fafafa}
+  .card.selected{background:var(--selected); border-color:var(--dachuf); border-right:4px solid var(--dachuf)}
+  .card.irregular-bg { border-right: 6px solid var(--irregular); background: #fff9f0; }
+  
+  /* ALERT ANIMATION */
+  .alert-critical { 
+      animation: blink-red 1s infinite; 
+      border: 2px solid red !important;
+      background-color: #ffe6e6 !important;
+  }
+  @keyframes blink-red {
+      0% { border-color: red; }
+      50% { border-color: transparent; }
+      100% { border-color: red; }
+  }
+
+  /* Badges & Text */
+  .badge{padding:2px 6px; border-radius:4px; color:#fff; font-size:11px; font-weight:bold; float:left}
+  .tiny{font-size:12px; color:#64748b; line-height:1.3}
+  .status-tag{font-size:10px; font-weight:bold; padding:2px 5px; border-radius:4px; border:1px solid #cbd5e0; background:#f8fafc}
+  
+  /* Map */
+  #map{flex-grow:1; border-radius:8px; border:1px solid #cbd5e0; cursor: crosshair}
+  
+  /* Forms */
+  .form-group { margin-bottom: 8px; }
+  label { font-size: 11px; font-weight: bold; color: #4a5568; display: block; margin-bottom: 2px; }
+  input, select, textarea{width:100%; padding:6px; border:1px solid #cbd5e0; border-radius:4px; box-sizing:border-box; font-size:13px; font-family:inherit}
+  input:focus, select:focus, textarea:focus { outline:none; border-color:var(--dachuf); box-shadow:0 0 0 2px rgba(52,152,219,0.2) }
+  
+  /* Buttons */
+  .btn{background:var(--accent); color:#fff; border:none; padding:8px; border-radius:4px; cursor:pointer; font-weight:bold; font-size:13px; width:100%}
+  .btn:hover{filter:brightness(1.1)}
+  .btn-sm{padding:3px 8px; font-size:11px; width:auto; display:inline-block}
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  /* Modals */
+  #editModal, #aranModal, #patientModal, #loginModal, #autoDispatchModal, #urgentNoteModal, #hospitalModal, #inventoryModal {display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:#fff; width:500px; max-height:90vh; overflow-y:auto; padding:20px; border-radius:10px; box-shadow:0 0 40px rgba(0,0,0,0.3); z-index:9999; border-top:6px solid var(--accent)}
+  
+  #msgModal { display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:#fff; width:500px; max-height:90vh; overflow-y:auto; padding:20px; border-radius:10px; box-shadow:0 0 40px rgba(0,0,0,0.3); z-index:10002; border-top:6px solid var(--accent); }
+
+  #overlay{display:none; position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:9998; backdrop-filter: blur(2px)}
+  
+  /* ARAN Specific Styles */
+  #aranModal { border-top: 6px solid #e74c3c; width: 600px; background: #fff5f5; }
+  .aran-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; text-align: center; margin-bottom: 15px; }
+  .aran-box { padding: 10px; border-radius: 8px; color: #fff; font-weight: bold; }
+  .box-red { background: #e74c3c; }
+  .box-yellow { background: #f1c40f; color: #333; }
+  .box-green { background: #27ae60; }
+  .box-black { background: #2c3e50; }
+  .counter-btn { width: 30px; height: 30px; border: none; border-radius: 50%; background: rgba(255,255,255,0.3); color: inherit; font-size: 18px; cursor: pointer; margin: 0 5px; }
+  .counter-val { font-size: 24px; display: block; margin: 5px 0; }
+
+  .search-results{max-height:120px; overflow-y:auto; border:1px solid #eee; display:none; background:#fff; position:absolute; width:90%; z-index:100; box-shadow:0 4px 10px rgba(0,0,0,0.1)}
+  .search-item{padding:8px; cursor:pointer; border-bottom:1px solid #f1f1f1; font-size:12px}
+  .search-item:hover{background:#f8fafc}
+
+  /* CSS ADDITIONS */
+  #mgmtModal { display:none; position:fixed; top:50%; left:50%; transform:translate(-50%, -50%); background:#fff; width:95%; max-width:1200px; height:90vh; overflow-y:hidden; padding:0; border-radius:10px; box-shadow:0 0 50px rgba(0,0,0,0.5); z-index:10000; border-top:6px solid #2c3e50; flex-direction:column; }
+  .mgmt-header { padding: 15px; border-bottom: 1px solid #eee; display: flex; justify-content: space-between; align-items: center; background: #f8fafc; }
+  .mgmt-content { padding: 15px; overflow-y: auto; flex-grow: 1; }
+  
+  .mgmt-table { width: 100%; border-collapse: collapse; margin-top: 15px; font-size: 13px; }
+  .mgmt-table th, .mgmt-table td { border: 1px solid #eee; padding: 10px; text-align: right; }
+  .mgmt-table th { background: #2c3e50; color: #fff; position: sticky; top: 0; }
+  .crew-tag { display: inline-block; background: #edf2f7; padding: 2px 6px; border-radius: 4px; margin: 2px; font-size: 11px; border: 1px solid #cbd5e0; }
+  .stats-bar { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 15px; }
+  .stat-card { background: #fff; padding: 10px; border-radius: 6px; border: 1px solid #e2e8f0; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.05); }
+  .stat-num { display: block; font-size: 20px; font-weight: bold; color: var(--accent); }
+  .filter-btns { display: flex; gap: 5px; margin-bottom: 10px; }
+
+  /* Tab System for MGMT */
+  .tab-nav { display: flex; gap: 5px; border-bottom: 1px solid #ddd; padding: 0 15px; background: #f1f5f9; }
+  .tab-btn { padding: 10px 20px; cursor: pointer; border: 1px solid transparent; border-bottom: none; border-radius: 5px 5px 0 0; background: transparent; color: #64748b; font-weight: bold; }
+  .tab-btn.active { background: #fff; border-color: #ddd; color: #2c3e50; border-bottom: 2px solid #fff; margin-bottom: -1px; }
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+  
+  .note-pad { width: 100%; height: 300px; padding: 15px; border: 1px solid #cbd5e0; border-radius: 4px; font-family: monospace; background: #fffdf0; resize: none; font-size: 14px; line-height: 1.5; box-shadow: inset 0 2px 5px rgba(0,0,0,0.05); }
+  .msg-log-item { padding: 8px; border-bottom: 1px solid #eee; font-size: 13px; }
+  .msg-log-item:nth-child(even) { background: #f9f9f9; }
+
+  /* Load Bar for Stats */
+  .load-bar-container { height: 20px; width: 100%; background: #e2e8f0; border-radius: 10px; overflow: hidden; display: flex; margin-bottom: 5px; }
+  .load-bar-segment { height: 100%; transition: width 0.5s ease; display:flex; align-items:center; justify-content:center; color:#fff; font-size:10px; font-weight:bold; }
+  
+  /* Patient Modal specific */
+  #patientModal { border-top: 6px solid #8e44ad; }
+  #urgentNoteModal { border-top: 6px solid #d35400; background: #fff8f0; }
+
+  /* Hospital Modal */
+  #hospitalModal { border-top: 6px solid #e67e22; }
+  .hosp-row { display:flex; justify-content:space-between; align-items:center; padding:10px; border-bottom:1px solid #eee; }
+  .hosp-status { width:15px; height:15px; border-radius:50%; display:inline-block; margin-left:5px;}
+  .st-green { background: #27ae60; }
+  .st-yellow { background: #f1c40f; }
+  .st-red { background: #c0392b; }
+
+  .row-irregular { background-color: #fff9e6 !important; font-weight: bold; }
+  
+  /* Archive Style */
+  .archive-card { border: 1px solid #ccc; padding: 10px; margin-bottom: 10px; background: #f9f9f9; border-radius: 6px; }
+  .archive-header { display:flex; justify-content:space-between; font-weight:bold; margin-bottom:5px; border-bottom:1px solid #ddd; padding-bottom:5px;}
+  .archive-details-panel { display:none; margin-top:10px; background:#fff; border:1px solid #eee; padding:10px; border-radius:4px; max-height:200px; overflow-y:auto; font-size:11px; }
+  .archive-table { width:100%; border-collapse:collapse; }
+  .archive-table td, .archive-table th { border:1px solid #eee; padding:4px; }
+  
+  /* Auto Dispatch Modal */
+  #autoDispatchModal { border-top: 6px solid #2ecc71; z-index: 12000; }
+
+  /* Inventory Modal */
+  #inventoryModal { border-top: 6px solid #2c3e50; }
+  .inv-item { display:flex; justify-content:space-between; padding:8px; border-bottom:1px solid #eee; align-items:center}
+  
+  /* Phone Instructions Panel */
+  #instructionPanel { background: #fff9c4; border: 1px solid #fbc02d; color: #333; padding: 10px; margin-bottom: 10px; font-size: 13px; border-radius: 4px; display: none; }
+  #instructionPanel h4 { margin: 0 0 5px 0; color: #f57f17; }
+</style>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-database-compat.js"></script>
+</head>
+<body>
+
+<audio id="alertSound" src="https://actions.google.com/sounds/v1/alarms/beep_short.ogg" preload="auto"></audio>
+<audio id="sirenSound" src="https://actions.google.com/sounds/v1/alarms/siren_whistle.ogg" preload="auto"></audio>
+<audio id="staticSound" src="https://actions.google.com/sounds/v1/science_fiction/static_burst_1.ogg" preload="auto"></audio>
+
+<div id="loginModal" style="display:block;">
+    <h2 style="text-align: center;">כניסה למערכת 101 PRO</h2>
+    <div style="margin-bottom:15px; padding:0 20px;">
+        <label>תז:</label>
+        <input type="text" id="loginName" placeholder="תז..." style="font-size:16px; padding:8px;">
+    </div>
+    <div style="margin-bottom:15px; padding:0 20px;">
+        <label>סיסמה:</label>
+        <input type="password" id="loginPass" placeholder="הקלד סיסמה..." style="font-size:16px; padding:8px;">
+    </div>
+    <p style="text-align: center;">אנא בחר את תפקידך במשמרת:</p>
+    <div style="display: flex; flex-direction: column; gap: 10px;">
+        <button class="btn" onclick="setUserRole('תורן 101')">תורן 101</button>
+        <button class="btn" style="background:#8e44ad" onclick="setUserRole('אחמ&quot;ש')">אחמ"ש</button>
+        <button class="btn" style="background:#2c3e50" onclick="setUserRole('קצמ&quot;מ')">קצמ"מ</button>
+        <button class="btn" style="background:#2c3e50" onclick="setUserRole('קצמ&quot;ש')">קצמ"ש</button>
+    </div>
+</div>
+
+<div class="layout">
+  <aside class="panel">
+    <h2>צוותים (40)</h2>
+    <div class="filter-btns">
+        <button class="btn btn-sm" onclick="filterTeams('all')" style="background:#64748b">הכל</button>
+        <button class="btn btn-sm" onclick="filterTeams('נט&quot;ן')" style="background:var(--netan)">נט"ן</button>
+        <button class="btn btn-sm" onclick="filterTeams('פנוי')" style="background:var(--success)">פנוי</button>
+    </div>
+    <div id="teamsList"></div>
+  </aside>
+
+  <main class="panel">
+    <header>
+       <div style="display:flex; gap:5px">
+          <button class="btn btn-sm" onclick="openMgmt()" style="background:#2c3e50; color:#fff; border:1px solid #fff; padding:5px 15px">🛠️ ניהול ובקרה</button>
+          <button class="btn btn-sm" onclick="openHospitals()" style="background:#e67e22; color:#fff; border:1px solid #fff; padding:5px 15px">🏥 בתי חולים</button>
+       </div> 
+       <span>שליטה ובקרה - מוקד 101 [<span id="displayUserRole">אורח</span>]</span>
+       <button class="btn btn-sm" onclick="openAran()" style="background:#fff; color:#c0392b; width:auto; border:1px solid #c0392b">🚨 נוהל אר"ן</button>
+    </header>
+    <div class="grid-2" style="margin-bottom:8px">
+      <input id="mapSearchInput" placeholder="איתור כתובת ..." />
+      <button class="btn" id="btnMapSearch" style="background:#2d3748">חפש</button>
+    </div>
+    <div style="font-size:11px; margin-bottom:5px; display:flex; gap:10px; align-items:center;">
+        <b>שכבות מפה:</b>
+        <label><input type="checkbox" id="trafficToggle" onchange="toggleTraffic(this)"> עומסי תנועה (Google Traffic)</label>
+    </div>
+    <div id="map"></div>
+    <div id="eventLog" class="tiny" style="margin-top:8px; height:100px; overflow-y:auto; background:#f8fafc; padding:6px; border-radius:4px; border:1px solid #e2e8f0"></div>
+  </main>
+
+  <section class="panel">
+    <h2>אירועים בטיפול</h2>
+    <div id="activeEventsContainer" style="flex-grow:1; min-height:150px; overflow-y:auto; margin-bottom:10px"></div>
+    
+    <div style="background:#fff; border-top:2px solid #eee; padding-top:10px">
+      <h2 style="border:none; margin-bottom:5px">פתיחת אירוע</h2>
+      
+      <div class="form-group" style="position:relative">
+        <label>חיפוש קוד רפואי </label>
+        <input id="codeSearch" placeholder="הקלד תיאור מקרה..." oninput="searchCodes(this.value, 'create')">
+        <div id="resCreate" class="search-results"></div>
+      </div>
+      
+      <div id="instructionPanel">
+          <h4>💡 הנחיות טלפוניות למוקדן</h4>
+          <span id="instructionText"></span>
+      </div>
+
+      <div class="grid-2">
+        <div class="form-group"><label>קוד רפואי נבחר</label><input id="newCodeKey" readonly style="background:#f1f5f9"></div>
+        <div class="form-group" style="position:relative">
+            <label>חיפוש קוד הזנקה </label>
+            <input id="dispatchSearch" placeholder="הקלד קוד הזנקה..." oninput="searchDispatch(this.value)">
+            <div id="resDispatch" class="search-results"></div>
+        </div>
+      </div>
+      
+      <div class="form-group">
+         <label>קוד הזנקה נבחר</label>
+         <input id="newDispatchCode" readonly style="background:#f1f5f9; border-right:3px solid var(--accent)">
+      </div>
+
+      <div class="grid-2">
+        <div class="form-group"><label>דחיפות</label>
+          <select id="newUrgency">
+                     <option value="נט&quot;ן">נט"ן</option>
+            <option value="דחוף">דחוף</option>
+            <option value="לא דחוף">רגיל</option>
+             <option value="מנהלתי">מנהלתי</option>
+          </select>
+        </div>
+        <div class="form-group"><label>נפגעים</label><input type="number" id="newCasualties" value="0"></div>
+      </div>
+
+      <div class="form-group"><label>כתובת (לחיצה במפה)</label><input id="newAddress"></div>
+      
+      <div class="grid-2">
+        <input id="newFloor" placeholder="קומה">
+        <input id="newApartment" placeholder="דירה">
+      </div>
+      <div class="grid-2">
+        <input id="newCaller" placeholder="שם מודיע">
+        <input id="newPhone" placeholder="טלפון">
+      </div>
+      
+      <textarea id="newNotes" rows="2" placeholder="ויזה..." style="margin-top:4px"></textarea>
+      <button class="btn" onclick="createNewEvent()" style="background:#27ae60; margin-top:8px">פתח אירוע</button>
+    </div>
+  </section>
+</div>
+
+<div id="overlay"></div>
+
+<div id="mgmtModal">
+  <div class="mgmt-header">
+    <div style="display:flex; gap:10px; align-items:center">
+        <h2 style="border:none; margin:0; font-size:22px">🛠️ מרכז שליטה ובקרה</h2>
+        <button class="btn btn-sm" onclick="sendMsg('ALL')" style="background:#8e44ad">📢 הודעה לכל הצוותים</button>
+        <button class="btn btn-sm" id="btnTraining" onclick="startTrainingScenario()" style="background:#d35400; border:1px solid #fff">🔥 הפעל תרחיש אימון</button>
+        <button class="btn btn-sm" onclick="endShift()" style="background:#c0392b; border:1px solid #fff">🔚 סיום משמרת</button>
+    </div>
+    <button class="btn btn-sm" onclick="closeAll()" style="background:#eee; color:#333; border:1px solid #ccc">סגור X</button>
+  </div>
+
+  <div class="tab-nav">
+      <div class="tab-btn active" onclick="switchTab('teams')">תמונת מצב צוותים (כ"א)</div>
+      <div class="tab-btn" onclick="switchTab('history')">יומן אירועים (היסטוריה)</div>
+      <div class="tab-btn" onclick="switchTab('notes')">יומן מוקדן והערות</div>
+      <div class="tab-btn" onclick="switchTab('msgs')">לוג הודעות</div>
+      <div class="tab-btn" onclick="switchTab('archive')">📂 ארכיון משמרות</div>
+  </div>
+  
+  <div class="mgmt-content">
+      <div style="background:#f8f9fa; padding:15px; border-radius:8px; border:1px solid #eee; margin-bottom:15px">
+          <div style="display:flex; justify-content:space-between; margin-bottom:5px; font-size:12px; font-weight:bold; color:#555">
+              <span>מדד עומס מבצעי (זמינות צוותים)</span>
+              <span id="loadText">0% עומס</span>
+          </div>
+          <div class="load-bar-container">
+              <div id="bar-busy" class="load-bar-segment" style="background:#e74c3c; width:0%">תפוס</div>
+              <div id="bar-free" class="load-bar-segment" style="background:#27ae60; width:100%">פנוי</div>
+          </div>
+      </div>
+
+      <div class="stats-bar">
+        <div class="stat-card"><span>אירועים פעילים</span><span class="stat-num" id="stat-active-events">0</span></div>
+        <div class="stat-card"><span>צוותים פנויים</span><span class="stat-num" id="stat-free-teams">0</span></div>
+        <div class="stat-card"><span>בטיפול נט"ן</span><span class="stat-num" id="stat-natan-busy">0</span></div>
+        <div class="stat-card"><span>סה"כ אירועים (משמרת)</span><span class="stat-num" id="stat-total-events">0</span></div>
+      </div>
+
+      <div id="tab-teams" class="tab-pane active">
+        <table class="mgmt-table">
+            <thead>
+            <tr>
+                <th>אמבולנס</th>
+                <th>סוג</th>
+                <th>סטטוס</th>
+                <th>שיוך לאירוע</th>
+                <th>צוות רפואי ושיבוץ</th>
+                <th>פעולות מהירות</th>
+            </tr>
+            </thead>
+            <tbody id="mgmtTableBody"></tbody>
+        </table>
+      </div>
+
+      <div id="tab-history" class="tab-pane">
+        <div class="filter-btns">
+            <button class="btn btn-sm" onclick="renderMgmtEvents('all')" style="background:#2c3e50">הכל</button>
+            <button class="btn btn-sm" onclick="renderMgmtEvents('open')" style="background:#27ae60">פתוחים</button>
+            <button class="btn btn-sm" onclick="renderMgmtEvents('closed')" style="background:#c0392b">סגורים</button>
+            <button class="btn btn-sm" onclick="renderMgmtEvents('irregular')" style="background:var(--irregular)">חריגים בלבד</button>
+        </div>
+        <table class="mgmt-table">
+            <thead>
+            <tr>
+                <th>חריג?</th>
+                <th>מס' אירוע</th>
+                <th>זמן פתיחה</th>
+                <th>סוג</th>
+                <th>כתובת</th>
+                <th>דחיפות</th>
+                <th>פתקים לקצמ"ש</th>
+                <th>סטטוס</th>
+                <th>צוות</th>
+                <th>פעולה</th>
+            </tr>
+            </thead>
+            <tbody id="mgmtEventsBody"></tbody>
+        </table>
+      </div>
+
+      <div id="tab-notes" class="tab-pane">
+          <h3 style="margin-top:0">הערות מוקד / דגשי משמרת</h3>
+          <textarea id="shiftNotes" class="note-pad" placeholder="רשום כאן דגשים למשמרת, חסימות כבישים, תקלות קשר, הנחיות מיוחדות וכו'..."></textarea>
+          <button class="btn" style="width:auto; margin-top:10px; background:#2980b9" onclick="saveShiftNotes()">שמור הערות</button>
+          <span id="noteSaveStatus" style="color:green; margin-right:10px; display:none">נשמר!</span>
+      </div>
+
+      <div id="tab-msgs" class="tab-pane">
+        <h3 style="margin-top:0">היסטוריית הודעות לצוותים</h3>
+        <div id="msgLogContainer" style="border:1px solid #eee; border-radius:4px"></div>
+      </div>
+      
+      <div id="tab-archive" class="tab-pane">
+        <h3 style="margin-top:0">ארכיון משמרות קודמות</h3>
+        <div id="archiveContainer" style="padding:10px; border:1px solid #eee; background:#f4f4f4; height:350px; overflow-y:auto">
+            <div style="text-align:center; color:#777; margin-top:20px;">אין נתונים בארכיון</div>
+        </div>
+      </div>
+  </div>
+</div>
+
+<div id="aranModal">
+  <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #eda5a5; padding-bottom:10px; margin-bottom:15px">
+      <h2 style="border:none; margin:0; font-size:22px; color:#c0392b">🚨 ניהול אר"ן פעיל</h2>
+      <div id="aranTimer" style="font-size:20px; font-weight:bold; color:#555">00:00</div>
+  </div>
+
+  <div class="aran-grid">
+      <div class="aran-box box-red">
+          <div>קשה</div>
+          <span class="counter-val" id="cnt-red">0</span>
+          <div>
+             <button class="counter-btn" onclick="updateAran('red', -1)">-</button>
+             <button class="counter-btn" onclick="updateAran('red', 1)">+</button>
+          </div>
+      </div>
+      <div class="aran-box box-yellow">
+          <div>בינוני</div>
+          <span class="counter-val" id="cnt-yellow">0</span>
+          <div>
+             <button class="counter-btn" onclick="updateAran('yellow', -1)">-</button>
+             <button class="counter-btn" onclick="updateAran('yellow', 1)">+</button>
+          </div>
+      </div>
+      <div class="aran-box box-green">
+          <div>קל</div>
+          <span class="counter-val" id="cnt-green">0</span>
+          <div>
+             <button class="counter-btn" onclick="updateAran('green', -1)">-</button>
+             <button class="counter-btn" onclick="updateAran('green', 1)">+</button>
+          </div>
+      </div>
+      <div class="aran-box box-black">
+          <div>פטר</div>
+          <span class="counter-val" id="cnt-black">0</span>
+          <div>
+             <button class="counter-btn" onclick="updateAran('black', -1)">-</button>
+             <button class="counter-btn" onclick="updateAran('black', 1)">+</button>
+          </div>
+      </div>
+  </div>
+
+  <div class="grid-2">
+      <div class="form-group">
+          <label>סה"כ פצועים בזירה</label>
+          <input id="totalCasualties" readonly value="0" style="font-weight:bold; text-align:center; background:#eee">
+      </div>
+      <div class="form-group">
+          <label>פונו לבתי חולים</label>
+          <input type="number" id="evacuatedCount" value="0" style="text-align:center">
+      </div>
+  </div>
+  
+  <div class="form-group">
+      <label>הערות חפ"ק / דיווחים</label>
+      <textarea id="aranNotes" rows="4" placeholder="ריכוז כוחות, חסימות צירים, דיווחים למוקד..."></textarea>
+  </div>
+
+  <div class="grid-2" style="margin-top:15px">
+    <button class="btn" onclick="closeAll()" style="background:#7f8c8d">סגור חלון (המשך עבודה)</button>
+    <button class="btn" onclick="closeAranEvent()" style="background:#c0392b">סיום אר"ן</button>
+  </div>
+</div>
+
+<div id="msgModal">
+  <h2 id="msgTitle">הודעה לצוות</h2>
+  <div style="background:#eef; padding:5px; margin-bottom:5px; font-size:12px; border-radius:4px">
+      💡 ההודעה תופיע בצג המסופון של הצוות ותישמר ביומן המוקד.
+  </div>
+  <textarea id="msgText" rows="5" placeholder="הקלד הודעה למסופון..."></textarea>
+  <div class="grid-2" style="margin-top:15px">
+    <button class="btn" onclick="sendMsgAction()" style="background:#8e44ad">שלח הודעה</button>
+    <button class="btn" onclick="closeAll()" style="background:#95a5a6">ביטול</button>
+  </div>
+</div>
+
+<div id="urgentNoteModal">
+    <h2 style="color:#d35400;">📩 שליחת פתק דחוף לקצמ"ש</h2>
+    <div style="background:#fff3cd; padding:10px; border:1px solid #ffeeba; border-radius:4px; font-size:12px; margin-bottom:10px;">
+        שים לב! הודעה זו תופיע <b>מיד</b> במסך הבקרה של הקצמ"ש. השתמש בזה לעדכונים רגישים או דחופים בלבד.
+    </div>
+    <label>תוכן הפתק:</label>
+    <textarea id="urgentNoteText" rows="5" placeholder="רשום כאן את המידע לקצמ&quot;ש..."></textarea>
+    <div class="grid-2" style="margin-top:15px">
+        <button class="btn" onclick="saveUrgentNote()" style="background:#d35400">שלח לקצמ"ש</button>
+        <button class="btn" onclick="closeAll()" style="background:#95a5a6">ביטול</button>
+    </div>
+</div>
+
+<div id="hospitalModal">
+    <h2 style="color:#e67e22;">🏥 סטטוס בתי חולים ומיון</h2>
+    <p class="tiny">הקלק על כפתור הסטטוס כדי לשנות (ירוק=פנוי, צהוב=עומס, אדום=חסימה/הפנייה)</p>
+    <div id="hospitalsListContainer"></div>
+    <div style="margin-top:15px">
+        <button class="btn" onclick="closeAll()" style="background:#7f8c8d">סגור</button>
+    </div>
+</div>
+
+<div id="inventoryModal">
+    <h2 style="color:#2c3e50;">🎒 ניהול מלאי - <span id="invTeamId"></span></h2>
+    <p class="tiny">סמן פריטים חסרים באמבולנס:</p>
+    <div id="invList"></div>
+    <div style="margin-top:15px">
+        <button class="btn" onclick="closeAll()" style="background:#7f8c8d">סגור</button>
+    </div>
+</div>
+
+<div id="autoDispatchModal">
+  <h2 style="color:#2ecc71">📡 המלצה לשיבוץ אוטומטי</h2>
+  <div style="text-align:center; margin-bottom:15px">
+      <div style="font-size:40px">🚑</div>
+      <p style="font-size:16px; margin:10px 0;">נמצא אמבולנס מתאים הקרוב לאירוע!</p>
+      <div style="background:#f0fdf4; padding:10px; border:1px solid #bbf7d0; border-radius:6px; margin:10px 0">
+          <div><b>אמבולנס:</b> <span id="autoTeamId"></span></div>
+          <div><b>סוג:</b> <span id="autoTeamType"></span></div>
+          <div><b>מרחק מהאירוע:</b> <span id="autoTeamDist"></span> מטרים</div>
+          <div style="margin-top:5px; font-weight:bold; color:#e67e22" id="autoEtaDisplay">🕒 ETA משוער: ...</div>
+      </div>
+  </div>
+  <p>האם לשבץ את האמבולנס לאירוע זה?</p>
+  <div class="grid-2" style="margin-top:15px">
+    <button class="btn" onclick="confirmAutoDispatch()" style="background:#27ae60">✅ שבץ</button>
+    <button class="btn" onclick="cancelAutoDispatch()" style="background:#95a5a6">❌ אל תשבץ</button>
+  </div>
+</div>
+
+<div id="editModal">
+  <h2>עריכת אירוע <span id="editIdDisplay"></span></h2>
+  
+  <div class="form-group" style="position:relative; background:#fdf2f2; padding:8px; border-radius:4px; border:1px dashed var(--accent)">
+    <label style="color:var(--accent)">שינוי סיווג רפואי (חיפוש)</label>
+    <input id="editSearchCode" placeholder="חפש קוד חדש לשינוי..." oninput="searchCodes(this.value, 'edit')">
+    <div id="resEdit" class="search-results"></div>
+  </div>
+
+  <div class="grid-2">
+    <div class="form-group"><label>קוד רפואי</label><input id="editCodeKey" readonly style="background:#f1f5f9"></div>
+    <div class="form-group"><label>קוד הזנקה</label><input id="editDispatchCode"></div>
+  </div>
+
+  <div class="grid-2">
+    <div class="form-group"><label>דחיפות</label>
+      <select id="editUrgency">
+        <option value="נט&quot;ן">נט"ן</option>
+        <option value="דחוף">דחוף</option>
+        <option value="לא דחוף">רגיל</option>
+          <option value="מנהלתי">מנהלתי</option>
+      </select>
+    </div>
+    <div class="form-group">
+        <label>נפגעים</label><input type="number" id="editCasualties">
+    </div>
+  </div>
+
+  <div class="form-group"><label>כתובת</label><input id="editAddress"></div>
+  
+  <div class="grid-2">
+    <div class="form-group"><label>קומה</label><input id="editFloor"></div>
+    <div class="form-group"><label>דירה</label><input id="editApartment"></div>
+  </div>
+
+  <div class="grid-2">
+    <div class="form-group"><label>מודיע</label><input id="editCaller"></div>
+    <div class="form-group"><label>טלפון</label><input id="editPhone"></div>
+  </div>
+
+  <div class="form-group"><label>הערות</label><textarea id="editNotes" rows="3"></textarea></div>
+
+  <div class="grid-2" style="margin-top:15px">
+    <button class="btn" onclick="saveEdit()" style="background:#2980b9">שמור שינויים</button>
+    <button class="btn" onclick="closeAll()" style="background:#95a5a6">ביטול</button>
+  </div>
+</div>
+
+<div id="patientModal">
+  <h2 style="color:#8e44ad">👤 פרטי מטופל (קבלה)</h2>
+  
+  <div class="form-group">
+      <label>שם מלא</label>
+      <input id="pName" placeholder="שם פרטי ומשפחה">
+  </div>
+  
+  <div class="grid-2">
+    <div class="form-group"><label>תעודת זהות</label><input id="pID" type="number"></div>
+    <div class="form-group"><label>קופת חולים</label>
+        <select id="pHMO">
+            <option value="">בחר...</option>
+            <option value="כללית">כללית</option>
+            <option value="מכבי">מכבי</option>
+            <option value="מאוחדת">מאוחדת</option>
+            <option value="לאומית">לאומית</option>
+            <option value="צהל">צה"ל</option>
+            <option value="תייר">תייר</option>
+        </select>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="form-group"><label>תאריך לידה</label><input id="pDOB" type="date"></div>
+    <div class="form-group"><label>מין</label>
+        <select id="pGender">
+            <option value="זכר">זכר</option>
+            <option value="נקבה">נקבה</option>
+        </select>
+    </div>
+  </div>
+
+  <div class="form-group">
+      <label>כתובת מגורים</label>
+      <input id="pAddress" placeholder="עיר, רחוב ומספר">
+  </div>
+
+  <div class="form-group">
+      <label>הערות רפואיות / תלונה עיקרית</label>
+      <textarea id="pNotes" rows="3"></textarea>
+  </div>
+
+  <div class="grid-2" style="margin-top:15px">
+    <button class="btn" onclick="savePatient()" style="background:#8e44ad">שמור בתיק</button>
+    <button class="btn" onclick="closeAll()" style="background:#95a5a6">ביטול</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+    // --- Permissions Logic ---
+    let currentUserRole = null;
+    let currentUserName = "";
+
+const USERS = {
+    "341094308": { 
+        password: "220108", 
+        name: "יעקב זטמן", 
+        allowedRoles: ["אחמ\"ש", "קצמ\"מ", "קצמ\"ש", "תורן 101"] 
+    },
+    "331230565": { 
+        password: "140208", 
+        name: "אליה פנסטר", 
+        allowedRoles: ["אחמ\"ש", "קצמ\"מ", "קצמ\"ש", "תורן 101"] 
+    },
+    "אחמש": { 
+        password: "9999", 
+        name: "מנהל מערכת", 
+        allowedRoles: ["אחמ\"ש", "קצמ\"מ", "קצמ\"ש"] 
+    }
+};
+
+function setUserRole(role) {
+    const idInput = document.getElementById('loginName').value.trim();
+    const passInput = document.getElementById('loginPass').value;
+
+    if(!idInput) return alert("אנא הכנס תעודת זהות");
+    if(!passInput) return alert("אנא הכנס סיסמה");
+
+    // 1. חיפוש המשתמש ברשימה החדשה
+    const user = USERS[idInput];
+    
+    // 2. בדיקה אם המשתמש קיים והסיסמה נכונה
+    if (user && user.password === passInput) {
+        
+        // 3. בדיקה אם התפקיד שהמשתמש בחר נמצא ברשימת המורשים שלו
+        if (!user.allowedRoles.includes(role)) {
+            alert(`סליחה ${user.name}, אין לך הרשאה להיכנס בתפקיד: ${role}`);
+            return;
+        }
+
+        // 4. הצלחה! שמירת השם האמיתי והתפקיד
+        currentUserName = user.name; 
+        currentUserRole = role;
+        
+        // 5. עדכון התצוגה למעלה (יציג "אחמ"ש - יוסי כהן" במקום ת"ז)
+        document.getElementById('displayUserRole').innerText = `${role} - ${currentUserName}`;
+        
+        // 6. סגירת חלון ההתחברות
+        document.getElementById('loginModal').style.display = 'none';
+        document.getElementById('overlay').style.display = 'none';
+        
+        log(`משתמש התחבר: ${currentUserName} (${role})`);
+    } else {
+        alert("תעודת זהות או סיסמה שגויים. נסה שוב.");
+    }
+}
+    // --- Data & Config ---
+    let DB = { events: [], teams: [], messages: [], shiftNotes: "", systemLog: [] }; // ADDED systemLog
+    
+    // --- FIREBASE SYNC CODE START ---
+    const firebaseConfig = {
+      apiKey: "AIzaSyBxU0kROAn6gea6RsPwgHf9suzQwioRSrM",
+      authDomain: "mokedsync.firebaseapp.com",
+      databaseURL: "https://mokedsync-default-rtdb.firebaseio.com/",
+      projectId: "mokedsync",
+      storageBucket: "mokedsync.firebasestorage.app",
+      messagingSenderId: "368144854721",
+      appId: "1:368144854721:web:d2799f2702b03203ddae40"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    function syncToCloud() {
+        db.ref('mokedData').set(DB);
+    }
+
+    db.ref('mokedData').once('value').then((snapshot) => {
+        if (!snapshot.exists()) {
+            syncToCloud(); // שומר את הנתונים ההתחלתיים בענן במידה וריק
+        }
+    });
+
+    db.ref('mokedData').on('value', (snapshot) => {
+        const cloudData = snapshot.val();
+        if (cloudData) {
+            DB = cloudData;
+            renderEvents();
+            renderTeams();
+            renderMgmt();
+            renderMsgLog();
+            updateMapRoutes();
+        }
+    });
+    // --- FIREBASE SYNC CODE END ---
+
+    // NEW ARCHIVE STORAGE
+    let shiftArchive = [];
+    let trainingInterval = null; // New for training logic
+    
+    // Inventory Items List
+    const INVENTORY_ITEMS = [
+        "חמצן גדול", "חמצן קטן", "תיק אמבו", "דפיברילטור", "אפיפן", "צווארונים", "ציוד רפואי בתאים"
+    ];
+
+    // NEW HOSPITALS DATA
+    let hospitals = [
+        {name: "הדסה עין כרם", status: "green"},
+        {name: "שערי צדק", status: "green"},
+        {name: "הדסה הר הצופים", status: "green"},
+        {name: "טרם", status: "green"},
+        {name: "שיבא תל השומר", status: "green"},
+        {name: "אסף הרופא", status: "green"}
+    ];
+
+    // ROUTING LINES STORAGE
+    let routeLines = {}; // Key: teamId, Value: L.polyline
+
+    let selectedEventId = null;
+    let editingEventId = null;
+    let targetEventId = null; 
+    let msgTeamTarget = null;
+    let currentInvTeam = null;
+    let nextId = 1001;
+    let lastCoords = { lat: 31.7683, lng: 35.2137 };
+    let tempMarker = null;
+
+    // ARAN Variables
+    let aranStats = { red:0, yellow:0, green:0, black:0 };
+    let aranTimerInterval = null;
+    let aranSeconds = 0;
+
+    // Auto Dispatch Variables
+    let pendingAutoDispatch = null; // { eventId, teamId }
+
+    // UPDATED STATUS FLOW with NEW STATUSES
+    const STATUS_FLOW = ["בדרך", "במקום", "מפנה", "פנוי", "תדלוק", "חיטוי/ציוד", "בתחנה"];
+
+    const CODES = {
+'1001': {name:'חולה משתולל', urg:'נט"ן'}, 
+    '1002': {name:'חשד לניסיון אובדני', urg:'דחוף'}, 
+    '1003': {name:'חשד לתגובת חרדה', urg:'לא דחוף'}, 
+    '1004': {name:'מחשבות אובדניות', urg:'לא דחוף'}, 
+    '1005': {name:'חשד להפרעות נפשיות', urg:'לא דחוף'}, 
+    '1006': {name:'חשד להתקף פסיכוטי', urg:'דחוף'}, 
+    '1100': {name:'היפוגליקמיה', urg:'נט"ן'}, 
+    '1101': {name:'היפרגליקמיה', urg:'לא דחוף'}, 
+    '1102': {name:'בעיות בבלוטת התריס', urg:'לא דחוף'}, 
+    '1200': {name:'אצירת שתן', urg:'לא דחוף'}, 
+    '1201': {name:'בעיות גניקולוגיות', urg:'לא דחוף'}, 
+    '1202': {name:'דימום וגינאלי', urg:'דחוף'}, 
+    '1203': {name:'דלקת בדרכי השתן', urg:'לא דחוף'}, 
+    '1204': {name:'דם בשתן', urg:'לא דחוף'}, 
+    '1205': {name:'חשד להפלה', urg:'דחוף'}, 
+    '1206': {name:'חשד לעווית כלייתית (renal colic)', urg:'דחוף'}, 
+    '1207': {name:'ירידת מים', urg:'דחוף'}, 
+    '1208': {name:'צירי לידה', urg:'דחוף'}, 
+    '1209': {name:'קבלת לידה', urg:'נט"ן'}, 
+    '1210': {name:'חשד לאקלמפסיה / פרה אקלמפסיה', urg:'נט"ן'}, 
+    '1300': {name:'אירוע ללא נפגעים', urg:'לא דחוף'}, 
+    '1301': {name:'פינוי ממנחת מסוק מד"א', urg:'דחוף'}, 
+    '1302': {name:'פינוי ממנחת מסוק צה"ל', urg:'דחוף'}, 
+    '1312': {name:'ללא מחלה או פגיעה', urg:'לא דחוף'}, 
+    '1313': {name:'מוות ודאי - לא בוצעה החייאה', urg:'לא דחוף'}, 
+    '1314': {name:'קריאת שווא', urg:'דחוף'}, 
+    '1315': {name:'חשש לחיי אדם', urg:'דחוף'}, 
+    '1316': {name:'בדיקות דם לא תקינות', urg:'לא דחוף'}, 
+    '1317': {name:'ההעברה מבי"ח לבי"ח', urg:'לא דחוף'}, 
+    '1318': {name:'העברה מהבית למתקן רפואי', urg:'לא דחוף'}, 
+    '1319': {name:'העברה ממתקן רפואי הביתה', urg:'לא דחוף'}, 
+    '1320': {name:'העברה ממתקן רפואי לבית אבות', urg:'לא דחוף'}, 
+    '1350': {name:'קביעת מוות / הכרזה על מוות', urg:'לא דחוף'}, 
+    '2000': {name:'גוף זר באוזניים', urg:'לא דחוף'}, 
+    '2001': {name:'גוף זר באף', urg:'דחוף'}, 
+    '2002': {name:'גוף זר בעיניים', urg:'לא דחוף'}, 
+    '2003': {name:'הכשת נחש', urg:'נט"ן'}, 
+    '2004': {name:'הרעלות', urg:'נט"ן'}, 
+    '2005': {name:'התייבשות', urg:'דחוף'}, 
+    '2006': {name:'מכת ברק', urg:'נט"ן'}, 
+    '2007': {name:'עקיצת עקרב', urg:'נט"ן'}, 
+    '2008': {name:'פגיעה מבע"ח', urg:'דחוף'}, 
+    '2009': {name:'פגיעות חום', urg:'נט"ן'}, 
+    '2010': {name:'פגיעות קור', urg:'נט"ן'}, 
+    '2011': {name:'רגישות יתר / אלרגיה', urg:'דחוף'}, 
+    '2012': {name:'שאיפת חומרים רעילים', urg:'דחוף'}, 
+    '2013': {name:'שאיפת עשן', urg:'דחוף'}, 
+    '2014': {name:'תגובה אנפילקטית', urg:'נט"ן'}, 
+    '2015': {name:'צריכת יתר אלכוהול', urg:'דחוף'}, 
+    '2016': {name:'צריכת יתר סמים', urg:'נט"ן'}, 
+    '2017': {name:'צריכת יתר תרופות', urg:'דחוף'}, 
+    '2018': {name:'תליה', urg:'נט"ן'}, 
+    '3000': {name:'חבלה בגפיים', urg:'דחוף'}, 
+    '3001': {name:'חבלה בצוואר', urg:'דחוף'}, 
+    '3002': {name:'חבלה רב מערכתית', urg:'נט"ן'}, 
+    '3003': {name:'חבלת חזה', urg:'דחוף'}, 
+    '3004': {name:'חבלת ראש', urg:'דחוף'}, 
+    '3005': {name:'חבלת אגן', urg:'דחוף'}, 
+    '3006': {name:'חבלת בטן', urg:'דחוף'}, 
+    '3007': {name:'חבלת עמ"ש', urg:'דחוף'}, 
+    '3008': {name:'חבלת פנים', urg:'דחוף'}, 
+    '3008': {name:'שינויים בא.ק.ג', urg:'נט"ן'}, 
+    '3009': {name:'חשד לשבר צוואר ירך', urg:'דחוף'}, 
+    '3010': {name:'חשד לשבר בגפיים עליונות', urg:'דחוף'}, 
+    '3011': {name:'חשד לשבר בגפיים תחתונות', urg:'דחוף'}, 
+    '3012': {name:'כוויה', urg:'דחוף'}, 
+    '3013': {name:'כוויה כימית', urg:'דחוף'}, 
+    '3014': {name:'פגיעת מעיכה', urg:'נט"ן'}, 
+    '3015': {name:'קטיעת אצבעות', urg:'דחוף'}, 
+    '3016': {name:'קטיעת גפיים', urg:'נט"ן'}, 
+    '3017': {name:'כוויה דרגה 1', urg:'דחוף'}, 
+    '3018': {name:'כוויה דרגה 2', urg:'דחוף'}, 
+    '3019': {name:'כוויה דרגה 3', urg:'נט"ן'}, 
+    '3020': {name:'חבלה קלה', urg:'דחוף'}, 
+    '3021': {name:'חבלה קשה', urg:'נט"ן'}, 
+    '3022': {name:'פצע/דימום שלא כתוצאה מטראומה', urg:'דחוף'},
+    'S33': {name:'מבנה מגורים', urg:'דחוף'}, 
+    '3024': {name:'שטח פתוח', urg:'דחוף'},
+    '4000': {name:'כאב/לחץ בחזה שאינו ממקור לבבי', urg:'דחוף'}, 
+    '4001': {name:'כאבי אוזניים', urg:'לא דחוף'}, 
+    '4002': {name:'כאבי בטן', urg:'לא דחוף'}, 
+    '4003': {name:'כאבי גב', urg:'לא דחוף'}, 
+    '4004': {name:'כאבי עיניים', urg:'לא דחוף'}, 
+    '4005': {name:'כאבי ראש', urg:'לא דחוף'}, 
+    '4006': {name:'כאבים באיבר מין', urg:'לא דחוף'}, 
+    '4007': {name:'כאבים בגרון', urg:'לא דחוף'}, 
+    '4008': {name:'כאבים בידיים', urg:'לא דחוף'}, 
+    '4009': {name:'כאבים בכל הגוף', urg:'לא דחוף'}, 
+    '4010': {name:'כאבים בצוואר', urg:'לא דחוף'}, 
+    '4011': {name:'כאבים ברגליים', urg:'לא דחוף'}, 
+    '4012': {name:'כאבי שיניים', urg:'לא דחוף'}, 
+    '4013': {name:'כאבי מחזור', urg:'לא דחוף'}, 
+    '5000': {name:'בצקת ריאות/החמרה באי ספיקת לב', urg:'נט"ן'}, 
+    '5001': {name:'ברדיקרדיה', urg:'נט"ן'}, 
+    '5002': {name:'דום לב ונשימה', urg:'נט"ן'}, 
+    '5003': {name:'דפיקות לב', urg:'נט"ן'}, 
+    '5004': {name:'הפרעות קצב אחרות', urg:'נט"ן'}, 
+    '5005': {name:'כאבים בחזה ממקור לבבי', urg:'נט"ן'}, 
+    '5006': {name:'יתר לחץ דם', urg:'דחוף'}, 
+    '5009': {name:'חשד למוות בעריסה', urg:'נט"ן'}, 
+    '5010': {name:'בעיות בקוצב לב / דפיברילטור מושתל', urg:'נט"ן'}, 
+    '5011': {name:'הלם קרדיוגני', urg:'נט"ן'}, 
+    '5012': {name:'חסם עלייתי - חדרי', urg:'נט"ן'}, 
+    '5013': {name:'חשד לאוטם בשריר הלב', urg:'נט"ן'}, 
+    '5014': {name:'טאכיקרדיה חדרית (VT)', urg:'נט"ן'}, 
+    '5015': {name:'טאכיקרדיה על חדרית (PSVT)', urg:'נט"ן'}, 
+    '5016': {name:'פרפור / רפרוף פרוזדורים', urg:'נט"ן'}, 
+    '5017': {name:'התמוטטות נצפת', urg:'נט"ן'},
+    '6000': {name:'דום נשימה', urg:'נט"ן'}, 
+    '6001': {name:'חנק / אספירציה / גוף זר', urg:'נט"ן'}, 
+    '6002': {name:'קוצר נשימה', urg:'נט"ן'}, 
+    '6003': {name:'שיעול / שיעול דמי', urg:'דחוף'}, 
+    '6004': {name:'החמרה ב- COPD', urg:'נט"ן'}, 
+    '6005': {name:'התקף אסטמה', urg:'נט"ן'}, 
+    '6006': {name:'חשד לדלקת ריאות', urg:'דחוף'}, 
+    '6007': {name:'חשד לתסחיף ריאתי', urg:'נט"ן'}, 
+    '6008': {name:'סטרידור', urg:'נט"ן'}, 
+    '7001': {name:'בלבול', urg:'דחוף'}, 
+    '7002': {name:'התעלפות', urg:'דחוף'}, 
+    '7003': {name:'לאחר התעלפות', urg:'דחוף'}, 
+    '7004': {name:'חולשה כללית', urg:'לא דחוף'}, 
+    '7005': {name:'חוסר הכרה', urg:'נט"ן'}, 
+    '7006': {name:'ירידה בתפקוד', urg:'לא דחוף'}, 
+    '7007': {name:'לאחר פרכוס', urg:'דחוף'}, 
+    '7008': {name:'סחרחורות', urg:'לא דחוף'}, 
+    '7009': {name:'פרכוסים', urg:'נט"ן'}, 
+    '7010': {name:'שבץ מוחי / שבץ מוחי חולף (CVA/TIA)', urg:'דחוף'}, 
+    '7011': {name:'שינוי במצב ההכרה', urg:'נט"ן'}, 
+    '8000': {name:'בחילות ו/ או הקאות', urg:'לא דחוף'}, 
+    '8001': {name:'דימום רקטאלי', urg:'דחוף'}, 
+    '8002': {name:'הקאות דמיות', urg:'דחוף'}, 
+    '8003': {name:'עצירות', urg:'לא דחוף'}, 
+    '8004': {name:'שלשולים', urg:'לא דחוף'}, 
+    '8005': {name:'חשד לגסטרואנטריטיס', urg:'לא דחוף'}, 
+    '8006': {name:'חשד לחסימת מעיים', urg:'דחוף'}, 
+    '8007': {name:'חשד למצב חירום בטני', urg:'דחוף'}, 
+    '8008': {name:'כיב פפטי', urg:'לא דחוף'}, 
+    '8009': {name:'מלנה', urg:'לא דחוף'}, 
+    '8010': {name:'טחורים', urg:'לא דחוף'}, 
+    '9000': {name:'חום גבוה', urg:'לא דחוף'}, 
+    '9001': {name:'חשד למנינגיטיס', urg:'לא דחוף'}, 
+    '9002': {name:'חשד לספסיס / הלם ספטי', urg:'דחוף'}, 
+    '9003': {name:'צלוליטיס', urg:'לא דחוף'},
+    };
+    
+    // NEW: Medical Protocols Data & Instructions
+    const PROTOCOLS = {
+        '5002': "🚑 החייאה:<br>1. התמגנות מלאה.<br>2. בדיקת הכרה ונשימה.<br>3. התחלת עיסויי חזה (לחיצות) בקצב 100-120 לדקה.<br>4. חיבור דפיברילטור ברגע שמגיע.<br>5. מתן נתיב אוויר.",
+        '7010': "🧠 שבץ מוחי:<br>1. בדיקת סוכר לשלילת היפוגליקמיה.<br>2. בדיקת כוח גס (ידיים/רגליים).<br>3. בדיקת השמטת פה ודיבור.<br>4. לא לתת אספירין!",
+        '5005': "💔 כאבים בחזה:<br>1. הושבה במנוחה מוחלטת.<br>2. מתן אספירין 300 מ\"ג בלעיסה (אם אין רגישות).<br>3. הכנת דפיברילטור בהישג יד.",
+        '6002': "🫁 קוצר נשימה:<br>1. הושבה (לא להשכיב).<br>2. מתן חמצן במסכה.<br>3. הרגעה.",
+        '3021': "🤕 טראומה/חבלה קשה:<br>1. עצירת דימומים פורצים (חוסם עורקים).<br>2. קיבוע צוואר ידני.<br>3. פינוי מהיר ללא עיכוב.",
+        '7005': "💤 מחוסר הכרה:<br>1. בדיקת סוכר.<br>2. שמירה על נתיב אוויר.<br>3. השכבה על הצד (Recovery Position) אם נושם.",
+        '1100': "🍬 היפוגליקמיה:<br>1. אם בהכרה: מתן שתייה מתוקה או גלוקוז.<br>2. אם לא בהכרה: הזעק נט\"ן ומנע אספירציה."
+    };
+
+    // New Dispatch Codes List
+    const DISPATCH_OPTS = [
+        "מחלה מבוגר", "מחלה ילד", "יולדת", "פציעה אחרת",
+        "שריפה", "תאונת דרכים", "תאונת עבודה", "תקועים במעלית", "התאבדות",
+        "פעילות חבלנית עוינת", "אלימות", "נסיעה מ-ל משמרת בנהז", "אירוע רב נפגעים" ,"בתי ספר/אחר"
+    ];
+
+    // Init Teams with RANDOM LOCATIONS for Demo
+    // UPDATED: Now 40 ambulances (15 NATAN, 25 Regular)
+    // Area widened to include Bet Shemesh (Center around 35.1)
+    for(let i=1; i<=40; i++) {
+        DB.teams.push({
+            id: `י-${i}`, 
+            type: i<=15 ? 'נט"ן' : 'רגיל',
+            assigned: null, 
+            status: 'פנוי',
+            crew: [], // Objects: {name: "", role: ""}
+            missingItems: [],
+            // Simulate random location roughly between Jerusalem and Bet Shemesh
+            lat: 31.76 + (Math.random() - 0.5) * 0.3, 
+            lng: 35.10 + (Math.random() - 0.5) * 0.4 
+        });
+    }
+
+    // --- Map Init ---
+    const map = L.map('map').setView([31.7683, 35.2137], 13);
+    const defaultLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+    
+    // NEW: Traffic Layer (Google Hybrid simulation using standard tile server often used for this)
+    const trafficLayer = L.tileLayer('https://mt1.google.com/vt/lyrs=y,traffic&x={x}&y={y}&z={z}', {
+        attribution: 'Google Traffic'
+    });
+
+    let markers = {};
+
+    function toggleTraffic(checkbox) {
+        if(checkbox.checked) {
+            map.addLayer(trafficLayer);
+        } else {
+            map.removeLayer(trafficLayer);
+        }
+    }
+
+    function getIcon(color) {
+        return L.divIcon({
+            html: `<div style="color:${color}; font-size:32px; text-shadow:1px 1px 2px #000;">🚩</div>`,
+            className: 'flag-icon', iconSize: [30,30], iconAnchor: [15, 30]
+    });
+    }
+
+    function getColor(urg) {
+        if(urg === 'נט"ן') return '#e74c3c'; // Red
+        if(urg === 'דחוף') return '#3498db'; // Blue
+        if(urg === 'מנהלתי') return '#808080'; // Gray
+        if(urg === 'temp') return '#ffffff'; // White for temp
+        if(urg === 'לא דחוף') return '#f1c40f'; // Yellow
+        return '#f1c40f';
+    }
+
+    // --- Logic ---
+
+    function log(text) {
+        const timestamp = new Date().toLocaleTimeString();
+        const el = document.getElementById('eventLog');
+        el.innerHTML = `<div style="border-bottom:1px solid #eee; padding:2px"><b>${timestamp}</b> ${text}</div>` + el.innerHTML;
+        
+        // STORE LOG TO MEMORY FOR ARCHIVE
+        DB.systemLog.push(`[${timestamp}] ${text}`);
+    }
+
+    map.on('click', e => {
+        lastCoords = e.latlng;
+    if(tempMarker) tempMarker.setLatLng(lastCoords);
+    else tempMarker = L.marker(lastCoords, {icon: getIcon(getColor('temp'))}).addTo(map);
+
+    fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lastCoords.lat}&lon=${lastCoords.lng}`)
+            .then(r=>r.json()).then(d => {
+                if(d.display_name) document.getElementById('newAddress').value = d.display_name;
+    });
+    });
+
+    // NEW: Keyboard Event Listener for ENTER key
+    document.getElementById('mapSearchInput').addEventListener('keypress', function (e) {
+        if (e.key === 'Enter') {
+            document.getElementById('btnMapSearch').click();
+        }
+    });
+
+    document.getElementById('btnMapSearch').onclick = function() {
+        const query = document.getElementById('mapSearchInput').value;
+        if(!query) return;
+
+        fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1`)
+            .then(r => r.json())
+            .then(data => {
+                if(data && data.length > 0) {
+                    const res = data[0];
+        const newLat = parseFloat(res.lat);
+        const newLng = parseFloat(res.lon);
+        lastCoords = { lat: newLat, lng: newLng };
+        map.setView(lastCoords, 16);
+        if(tempMarker) tempMarker.setLatLng(lastCoords);
+        else tempMarker = L.marker(lastCoords, {icon: getIcon(getColor('temp'))}).addTo(map);
+        document.getElementById('newAddress').value = res.display_name;
+    } else { alert('כתובת לא נמצאה'); }
+    })
+            .catch(e => console.error('Error:', e));
+    };
+
+    function searchCodes(val, type) {
+        const container = document.getElementById(type === 'create' ? 'resCreate' : 'resEdit');
+        container.innerHTML = '';
+        container.style.display = 'none';
+        
+        // Hide instruction panel when searching
+        if(type === 'create') document.getElementById('instructionPanel').style.display = 'none';
+
+        if(!val) return;
+        container.style.display = 'block';
+        Object.entries(CODES).forEach(([key, data]) => {
+            if(data.name.includes(val) || key.includes(val.toUpperCase())) {
+                const div = document.createElement('div');
+        div.className = 'search-item';
+        div.innerHTML = `<b>${key}</b> - ${data.name}`;
+        div.onclick = () => {
+            if(type === 'create') {
+                document.getElementById('newCodeKey').value = key;
+                document.getElementById('newCodeKey').dataset.name = data.name;
+                document.getElementById('newUrgency').value = data.urg;
+                document.getElementById('codeSearch').value = data.name;
+                
+                // Show Phone Instructions automatically
+                if(PROTOCOLS[key]) {
+                    document.getElementById('instructionPanel').style.display = 'block';
+                    document.getElementById('instructionText').innerHTML = PROTOCOLS[key];
+                } else {
+                    document.getElementById('instructionPanel').style.display = 'block';
+                    document.getElementById('instructionText').innerHTML = "ודא בטיחות, בדוק הכרה, נשימה ודופק. הרגע את המודיע.";
+                }
+
+            } else {
+                document.getElementById('editCodeKey').value = key;
+                document.getElementById('editCodeKey').dataset.name = data.name;
+                document.getElementById('editUrgency').value = data.urg;
+                document.getElementById('editSearchCode').value = data.name;
+            }
+            container.style.display = 'none';
+        };
+        container.appendChild(div);
+        }
+        });
+    }
+    
+    // NEW FUNCTION: Search Dispatch Codes
+    function searchDispatch(val) {
+        const container = document.getElementById('resDispatch');
+        container.innerHTML = '';
+        container.style.display = 'none';
+        if(!val) return;
+        container.style.display = 'block';
+        DISPATCH_OPTS.forEach(opt => {
+            if(opt.includes(val)) {
+                const div = document.createElement('div');
+        div.className = 'search-item';
+        div.innerHTML = opt;
+        div.onclick = () => {
+            document.getElementById('newDispatchCode').value = opt;
+        document.getElementById('dispatchSearch').value = opt;
+        container.style.display = 'none';
+    };
+    container.appendChild(div);
+    }
+    });
+    }
+
+    function createNewEvent() {
+        const codeKey = document.getElementById('newCodeKey').value;
+        const dispatchCode = document.getElementById('newDispatchCode').value;
+        const address = document.getElementById('newAddress').value;
+        const urgency = document.getElementById('newUrgency').value; // Get urgency first
+
+        // CHANGED: Validation Logic - Only Dispatch Code is mandatory
+        // if(!codeKey) return alert("חובה לבחור קוד רפואי!"); // Removed per request
+        if(!dispatchCode) return alert("חובה לבחור קוד הזנקה!");
+
+        // DOUBLE BOOKING CHECK
+        const potentialDup = DB.events.find(e => 
+            !e.closed && 
+            e.address === address && 
+            (new Date() - e.startTime) < 10*60*1000 // 10 minutes
+        );
+
+        if(potentialDup) {
+            if(!confirm(`⚠️ אזהרה: נמצא אירוע פתוח בכתובת זו (${potentialDup.id}).\nהאם אתה בטוח שברצונך לפתוח אירוע נוסף? (חשד לכפילות)`)) {
+                return;
+    }
+    }
+
+    // SMART ALERT SOUND TRIGGER
+    // Check urgency and play appropriate sound
+    if (urgency === 'נט"ן' || urgency === 'דחוף' || dispatchCode === 'דום לב ונשימה') {
+        const siren = document.getElementById('sirenSound');
+        if(siren) siren.play().catch(e => console.log("Sound blocked"));
+    } else {
+        const sound = document.getElementById('alertSound');
+        if(sound) sound.play().catch(e => console.log("Sound blocked"));
+    }
+
+    const event = {
+        id: `E-${nextId++}`,
+        codeKey: codeKey,
+    title: document.getElementById('newCodeKey').dataset.name || '-', // Handle missing medical code
+    dispatchCode: dispatchCode,
+    urgency: urgency,
+    casualties: document.getElementById('newCasualties').value,
+    address: address,
+    floor: document.getElementById('newFloor').value,
+    apt: document.getElementById('newApartment').value,
+    caller: document.getElementById('newCaller').value,
+    phone: document.getElementById('newPhone').value,
+    notes: document.getElementById('newNotes').value,
+    lat: lastCoords.lat,
+    lng: lastCoords.lng,
+    assigned: [],
+    closed: false,
+    startTime: new Date(),
+    endTime: null,
+    history: [],
+    patients: [],
+    isIrregular: false,
+    urgentNotes: [] // NEW: For secret notes
+    };
+
+    DB.events.push(event);
+    syncToCloud();
+            
+    // ADDED: "דיווח לארצי" button inside popup
+    const popupContent = `
+        <div style="text-align:center">
+            <b>${event.id}</b><br>${event.title}<br>
+            <button class="btn btn-sm" style="margin-top:5px; background:#2980b9" onclick="openEdit('${event.id}')">✏️ ערוך אירוע</button>
+            <button class="btn btn-sm" style="margin-top:5px; background:#8e44ad" onclick="sendToNational('${event.id}')">📡 דווח לארצי</button>
+        </div>`;
+                
+    markers[event.id] = L.marker([event.lat, event.lng], {icon: getIcon(getColor(event.urgency))})
+        .addTo(map).bindPopup(popupContent);
+                
+    if(tempMarker) { map.removeLayer(tempMarker); tempMarker = null; }
+            
+    log(`אירוע חדש ${event.id}: ${event.title}`);
+    renderEvents();
+    renderMgmt();
+    resetCreateForm();
+
+    // --- NEW AUTO DISPATCH CHECK ---
+    checkAutoDispatch(event);
+    }
+
+    // --- Auto Dispatch Logic ---
+    function calcDistance(lat1, lon1, lat2, lon2) {
+        // Simple distance calculation (not exact haversine but enough for sorting)
+        var R = 6371; // km
+        var dLat = (lat2-lat1) * Math.PI / 180;
+        var dLon = (lon2-lon1) * Math.PI / 180;
+        var a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon/2) * Math.sin(dLon/2);
+        var c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+        var d = R * c;
+        return d * 1000; // returns meters
+    }
+    
+    // NEW: Real ETA Calculation Simulation
+    function getSimulatedETA(distMeters) {
+        // Assume avg speed in city 30km/h, highway 70km/h
+        // + Random Traffic Factor (1.0 to 1.5)
+        const avgSpeedKmh = 40; 
+        const speedMetersPerMin = (avgSpeedKmh * 1000) / 60;
+        
+        const baseMinutes = distMeters / speedMetersPerMin;
+        const trafficFactor = 1 + (Math.random() * 0.5); // Add up to 50% traffic
+        const realMinutes = Math.ceil(baseMinutes * trafficFactor);
+        
+        return realMinutes;
+    }
+
+    function checkAutoDispatch(event) {
+        // Only for Katzmam or Katzmash
+        if(currentUserRole !== 'קצמ"מ' && currentUserRole !== 'קצמ"ש') return;
+
+        let requiredType = 'רגיל';
+        if(event.urgency === 'נט"ן') requiredType = 'נט"ן';
+
+        // Filter available teams AND FILTER OUT DISABLED TEAMS
+        let candidates = DB.teams.filter(t => t.status === 'פנוי' && t.status !== 'מושבת');
+        
+        // Filter by type logic:
+        if(requiredType === 'נט"ן') {
+            candidates = candidates.filter(t => t.type === 'נט"ן');
+        } else {
+            // For Regular events, prioritize Regular but allow any if strictly needed, 
+            // but for this request: "If regular -> dispatch regular"
+            candidates = candidates.filter(t => t.type === 'רגיל');
+        }
+
+        if(candidates.length === 0) return; // No teams available
+
+        // Sort by distance
+        candidates.forEach(t => {
+            t.distance = calcDistance(event.lat, event.lng, t.lat, t.lng);
+    });
+    candidates.sort((a,b) => a.distance - b.distance);
+
+    const bestTeam = candidates[0];
+    
+    // Calc ETA
+    const etaMins = getSimulatedETA(bestTeam.distance);
+
+    // Show Modal
+    pendingAutoDispatch = { eventId: event.id, teamId: bestTeam.id };
+    document.getElementById('autoTeamId').innerText = bestTeam.id;
+    document.getElementById('autoTeamType').innerText = bestTeam.type;
+    document.getElementById('autoTeamDist').innerText = Math.round(bestTeam.distance);
+    document.getElementById('autoEtaDisplay').innerText = `🕒 ETA משוער (כולל פקקים): ${etaMins} דקות`;
+        
+    document.getElementById('overlay').style.display = 'block';
+    document.getElementById('autoDispatchModal').style.display = 'block';
+    }
+
+    // DRAW ROUTE FUNCTION
+    function updateMapRoutes() {
+        // Clear existing routes
+        for (let tId in routeLines) {
+            map.removeLayer(routeLines[tId]);
+            delete routeLines[tId];
+        }
+
+        // Draw new routes for assigned teams
+        DB.teams.forEach(t => {
+            if(t.assigned && t.status === 'בדרך') { // Only if en route
+                const ev = DB.events.find(e => e.id === t.assigned);
+        if(ev) {
+            const line = L.polyline([[t.lat, t.lng], [ev.lat, ev.lng]], {
+                color: 'blue',
+                weight: 3,
+                opacity: 0.6,
+                dashArray: '10, 10'
+            }).addTo(map);
+            routeLines[t.id] = line;
+        }
+    }
+    });
+    }
+
+    function confirmAutoDispatch() {
+        if(!pendingAutoDispatch) return;
+        const { eventId, teamId } = pendingAutoDispatch;
+        
+    // Execute assign logic
+    const team = DB.teams.find(t => t.id === teamId);
+    const ev = DB.events.find(e => e.id === eventId);
+        
+    if(team && ev && team.status === 'פנוי') {
+        team.assigned = eventId;
+        team.status = 'בדרך';
+        ev.assigned.push(teamId);
+        if(!ev.history.includes(teamId)) ev.history.push(teamId);
+        log(`🤖 שיבוץ אוטומטי: צוות ${teamId} שובץ לאירוע ${eventId}`);
+        
+        updateMapRoutes(); // Update lines
+
+        renderTeams();
+        renderEvents();
+        renderMgmt();
+    } else {
+        alert("השיבוץ נכשל (אולי הצוות נתפס ברגע האחרון).");
+    }
+    syncToCloud();    
+    cancelAutoDispatch(); // Close modal
+    }
+
+    function cancelAutoDispatch() {
+        document.getElementById('autoDispatchModal').style.display = 'none';
+        document.getElementById('overlay').style.display = 'none';
+        pendingAutoDispatch = null;
+    }
+
+    function resetCreateForm() {
+        document.getElementById('newCodeKey').value = '';
+        document.getElementById('codeSearch').value = '';
+        document.getElementById('newDispatchCode').value = ''; 
+        document.getElementById('dispatchSearch').value = ''; // Reset search input
+             document.getElementById('newUrgency').value = 'מנהלתי';
+        document.getElementById('newCasualties').value = '0';
+        document.getElementById('newAddress').value = '';
+        document.getElementById('newFloor').value = '';
+        document.getElementById('newApartment').value = '';
+        document.getElementById('newCaller').value = '';
+        document.getElementById('newPhone').value = '';
+        document.getElementById('newNotes').value = '';
+        document.getElementById('instructionPanel').style.display = 'none'; // Hide instructions
+    }
+
+    function openEdit(id) {
+        if(window.event) window.event.stopPropagation();
+        editingEventId = id;
+        const ev = DB.events.find(e => e.id === id);
+    
+        document.getElementById('editIdDisplay').innerText = id;
+        document.getElementById('editCodeKey').value = ev.codeKey;
+        document.getElementById('editCodeKey').dataset.name = ev.title;
+        document.getElementById('editDispatchCode').value = ev.dispatchCode || '';
+        document.getElementById('editUrgency').value = ev.urgency;
+        document.getElementById('editCasualties').value = ev.casualties || 0;
+        document.getElementById('editAddress').value = ev.address;
+        document.getElementById('editFloor').value = ev.floor || '';
+        document.getElementById('editApartment').value = ev.apt || '';
+        document.getElementById('editCaller').value = ev.caller || '';
+        document.getElementById('editPhone').value = ev.phone || '';
+        document.getElementById('editNotes').value = ev.notes || '';
+        document.getElementById('editSearchCode').value = ''; 
+
+        document.getElementById('overlay').style.display = 'block';
+        document.getElementById('editModal').style.display = 'block';
+    }
+
+    function saveEdit() {
+        const ev = DB.events.find(e => e.id === editingEventId);
+        ev.codeKey = document.getElementById('editCodeKey').value;
+        ev.title = document.getElementById('editCodeKey').dataset.name;
+        ev.dispatchCode = document.getElementById('editDispatchCode').value;
+        ev.urgency = document.getElementById('editUrgency').value;
+        ev.casualties = document.getElementById('editCasualties').value;
+        ev.address = document.getElementById('editAddress').value;
+        ev.floor = document.getElementById('editFloor').value;
+        ev.apt = document.getElementById('editApartment').value;
+        ev.caller = document.getElementById('editCaller').value;
+        ev.phone = document.getElementById('editPhone').value;
+        ev.notes = document.getElementById('editNotes').value;
+
+        if(markers[ev.id]) {
+            markers[ev.id].setIcon(getIcon(getColor(ev.urgency)));
+        }
+        log(`אירוע ${ev.id} עודכן`);
+    syncToCloud();
+    closeAll();
+    renderEvents();
+    renderMgmtEvents();
+    }
+
+    function openPatientModal(eventId) {
+        if(window.event) window.event.stopPropagation();
+        targetEventId = eventId;
+        document.getElementById('pName').value = '';
+        document.getElementById('pID').value = '';
+        document.getElementById('pHMO').value = '';
+        document.getElementById('pDOB').value = '';
+        document.getElementById('pGender').value = 'זכר';
+        document.getElementById('pAddress').value = '';
+        document.getElementById('pNotes').value = '';
+        document.getElementById('overlay').style.display = 'block';
+        document.getElementById('patientModal').style.display = 'block';
+    }
+
+    function savePatient() {
+        const pName = document.getElementById('pName').value;
+        if(!pName) return alert("חובה להזין שם מטופל");
+        const patient = {
+            name: pName, id: document.getElementById('pID').value,
+            hmo: document.getElementById('pHMO').value, dob: document.getElementById('pDOB').value,
+            gender: document.getElementById('pGender').value, address: document.getElementById('pAddress').value,
+            notes: document.getElementById('pNotes').value, addedAt: new Date()
+        };
+        const ev = DB.events.find(e => e.id === targetEventId);
+        ev.patients.push(patient);
+        log(`נוסף מטופל (${pName}) לאירוע ${targetEventId}`);
+    syncToCloud();
+    closeAll();
+    renderEvents();
+    }
+
+    function toggleAssign(teamId) {
+        // Restriction: Only קצמ"מ or קצמ"ש can assign/cancel
+        if(currentUserRole !== 'קצמ"מ' && currentUserRole !== 'קצמ"ש') {
+            return alert("רק קצמ\"מ או קצמ\"ש רשאים לשבץ או לבטל אמבולנסים.");
+        }
+
+        if(!selectedEventId) return alert("אנא בחר אירוע מהרשימה כדי לשבץ");
+        const team = DB.teams.find(t => t.id === teamId);
+        const ev = DB.events.find(e => e.id === selectedEventId);
+
+        // CHECK IF DISABLED
+        if(team.status === 'מושבת') return alert("הצוות מושבת ולא יכול לקבל קריאות.");
+
+        if(team.assigned === selectedEventId) {
+            team.assigned = null;
+            team.status = 'פנוי';
+            ev.assigned = ev.assigned.filter(x => x !== teamId);
+            log(`צוות ${teamId} בוטל מאירוע ${selectedEventId}`);
+    } 
+    else if(!team.assigned) {
+        team.assigned = selectedEventId;
+        team.status = 'בדרך';
+        ev.assigned.push(teamId);
+        if(!ev.history.includes(teamId)) ev.history.push(teamId);
+        log(`צוות ${teamId} שובץ לאירוע ${selectedEventId}`);
+    } 
+    else { alert("הצוות תפוס באירוע אחר!"); }
+    
+    syncToCloud();
+    updateMapRoutes(); // Update lines
+    renderTeams();
+    renderEvents();
+    }
+
+    function cycleStatus(teamId) {
+        const team = DB.teams.find(t => t.id === teamId);
+        
+        // Disable cycling if disabled
+        if(team.status === 'מושבת') return alert("הצוות מושבת. יש להחזיר לשירות דרך כפתור ההשבתה.");
+
+        const currentIdx = STATUS_FLOW.indexOf(team.status);
+        const nextStatus = STATUS_FLOW[(currentIdx + 1) % STATUS_FLOW.length];
+        team.status = nextStatus;
+        log(`צוות ${teamId} דיווח: ${nextStatus}`);
+
+    if(nextStatus === 'פנוי' && team.assigned) {
+        const ev = DB.events.find(e => e.id === team.assigned);
+        if(ev) ev.assigned = ev.assigned.filter(x => x !== teamId);
+        team.assigned = null;
+    }
+
+    syncToCloud();
+    updateMapRoutes(); // Update lines if status changed from 'en route' to 'on scene' etc.
+    renderTeams();
+    renderEvents();
+    }
+
+    function callTeam(id) {
+        if(confirm("האם ברצונך להתקשר לראש הצוות?")) {
+            alert("מחייג לצוות " + id + "...");
+        }
+    }
+
+    function sendMsg(teamId) {
+        // Restriction: Only אחמ"ש, קצמ"מ, or קצמ"ש can send messages
+        if(currentUserRole === 'תורן 101') {
+            return alert("רק אחמ\"ש, קצמ\"מ או קצמ\"ש רשאים לשלוח הודעות.");
+        }
+
+        msgTeamTarget = teamId;
+        if(teamId === 'ALL') {
+            document.getElementById('msgTitle').innerText = `הודעה לכלל הצוותים (Broadcast)`;
+        } else {
+            document.getElementById('msgTitle').innerText = `הודעה לצוות ${teamId}`;
+        }
+        // Force modal to show above MGMT modal
+        document.getElementById('msgModal').style.zIndex = "10001"; 
+        
+        document.getElementById('overlay').style.display = 'block';
+        document.getElementById('msgModal').style.display = 'block';
+    }
+
+    function sendMsgAction() {
+        const txt = document.getElementById('msgText').value;
+        if(!txt) return alert("אנא כתוב תוכן להודעה");
+        
+        if(msgTeamTarget === 'ALL') {
+            DB.teams.forEach(t => {
+                DB.messages.unshift({ to: t.id, text: `[כללי]: ${txt}`, time: new Date() });
+    });
+    log(`נשלחה הודעה כללית לכל הצוותים`);
+    // FORCE TAB SWITCH TO SHOW MSG
+    switchTab('msgs');
+    } else {
+        DB.messages.unshift({ to: msgTeamTarget, text: txt, time: new Date() });
+        log(`נשלח ל-${msgTeamTarget}: ${txt}`);
+    }
+        
+    alert(`הודעה נשלחה בהצלחה`);
+    syncToCloud();
+    closeAll();
+    document.getElementById('msgText').value = '';
+    renderMsgLog(); // Update UI immediately
+    }
+
+    function renderMsgLog() {
+        const container = document.getElementById('msgLogContainer');
+        if(DB.messages.length === 0) {
+            container.innerHTML = '<div style="padding:10px; text-align:center">אין הודעות</div>';
+            return;
+        }
+        container.innerHTML = DB.messages.map(m => `
+            <div class="msg-log-item">
+                <b>${m.time.toLocaleTimeString()} | אל: ${m.to}</b><br>${m.text}
+            </div>
+        `).join('');
+    }
+
+    function closeEvent(id) {
+        // Restriction: Only קצמ"מ or קצמ"ש can close events
+        if(currentUserRole !== 'קצמ"מ' && currentUserRole !== 'קצמ"ש') {
+            return alert("רק קצמ\"מ או קצמ\"ש רשאים לסגור אירוע.");
+        }
+
+        if(window.event) window.event.stopPropagation();
+        if(!confirm("לסגור את האירוע?")) return;
+        const ev = DB.events.find(e => e.id === id);
+        ev.closed = true;
+        ev.endTime = new Date();
+        DB.teams.filter(t => t.assigned === id).forEach(t => {
+            t.assigned = null;
+        t.status = 'פנוי';
+    });
+    if(markers[id]) map.removeLayer(markers[id]);
+    if(selectedEventId === id) selectedEventId = null;
+    
+    updateMapRoutes(); // Clear line
+
+    log(`אירוע ${id} נסגר`);
+    syncToCloud();
+    renderTeams();
+    renderEvents();
+    renderMgmt(); 
+    }
+    
+    // --- NEW: End Shift & Archive Functions ---
+    function endShift() {
+        // EXCLUSIVE: ONLY KATZMASH
+        if(currentUserRole !== 'קצמ"ש') {
+            return alert("⛔ שגיאה: רק קצמ\"ש רשאי לסיים משמרת!");
+        }
+        
+        if(!confirm("⚠️ האם אתה בטוח שברצונך לסיים משמרת?\nפעולה זו תשמור את כל הנתונים בארכיון ותאפס את המערכת.")) return;
+
+        // STOP Training if running
+        if(trainingInterval) {
+            clearInterval(trainingInterval);
+            trainingInterval = null;
+        }
+
+        // COLLECT ALL PATIENTS
+        let allPatients = [];
+        DB.events.forEach(e => {
+            if(e.patients && e.patients.length > 0) {
+                e.patients.forEach(p => {
+                    allPatients.push({...p, eventId: e.id});
+                });
+            }
+        });
+
+        // 1. Save Expanded Snapshot
+        const shiftData = {
+            date: new Date(),
+            events: JSON.parse(JSON.stringify(DB.events)), // deep copy
+            teamsSnapshot: JSON.parse(JSON.stringify(DB.teams)), // Save state of teams
+            msgs: JSON.parse(JSON.stringify(DB.messages)),
+            notes: DB.shiftNotes,
+            systemLog: [...DB.systemLog], // Save Full Log
+            allPatients: allPatients,
+            manager: currentUserName + " (" + currentUserRole + ")" // Saved User + Role
+        };
+        shiftArchive.unshift(shiftData); // Add to top
+
+        // 2. Reset Data
+        DB.events = [];
+        DB.messages = [];
+        DB.systemLog = []; // Reset Log
+        DB.shiftNotes = "";
+        document.getElementById('shiftNotes').value = "";
+        document.getElementById('eventLog').innerHTML = ""; // Clear UI Log
+        document.getElementById('btnTraining').innerText = "🔥 הפעל תרחיש אימון";
+        document.getElementById('btnTraining').style.background = "#d35400";
+        
+        // 3. Reset Teams
+        DB.teams.forEach(t => {
+            t.assigned = null;
+            t.status = 'פנוי';
+            t.crew = [];
+            t.missingItems = [];
+    });
+
+    // 4. Clear Map
+    for(let id in markers) {
+        map.removeLayer(markers[id]);
+    }
+    markers = {};
+    updateMapRoutes(); // Clear all routes
+        
+    // 5. Reset UI
+    selectedEventId = null;
+    log("🎬 משמרת הסתיימה - נתונים נשמרו בארכיון מורחב.");
+    syncToCloud();
+    renderEvents();
+    renderTeams();
+    renderMgmt();
+    renderMsgLog();
+    renderArchive();
+    switchTab('archive'); // Move to archive tab
+    alert("המשמרת הסתיימה בהצלחה והנתונים נשמרו.");
+    }
+
+    function toggleArchiveDetails(btn) {
+        const panel = btn.parentElement.querySelector('.archive-details-panel');
+        if(panel.style.display === 'none' || panel.style.display === '') {
+            panel.style.display = 'block';
+            btn.innerText = 'הסתר פירוט';
+        } else {
+            panel.style.display = 'none';
+            btn.innerText = 'הצג פירוט אירועים';
+        }
+    }
+
+    function renderArchive() {
+        const container = document.getElementById('archiveContainer');
+        if(shiftArchive.length === 0) {
+            container.innerHTML = '<div style="text-align:center; color:#777; margin-top:20px;">אין נתונים בארכיון</div>';
+            return;
+        }
+        
+        container.innerHTML = shiftArchive.map((s, idx) => `
+            <div class="archive-card">
+                <div class="archive-header">
+                    <span>📅 משמרת: ${s.date.toLocaleString()}</span>
+                    <span>מנהל: ${s.manager}</span>
+                </div>
+                <div class="tiny">
+                    <b>אירועים:</b> ${s.events.length} | <b>הודעות:</b> ${s.msgs.length} | <b>מטופלים:</b> ${s.allPatients ? s.allPatients.length : 0}<br>
+                    <b>הערות משמרת:</b> ${s.notes || 'אין הערות'}
+                </div>
+                <button class="btn btn-sm" style="margin-top:5px; background:#64748b" onclick="toggleArchiveDetails(this)">הצג פירוט מורחב</button>
+                <div class="archive-details-panel">
+                    
+                    <div style="background:#eef; padding:5px; margin-bottom:5px;">
+                        <strong>🏥 רשימת מטופלים במשמרת:</strong>
+                        <ul style="margin:0; padding-right:20px; font-size:11px;">
+                            ${s.allPatients && s.allPatients.length > 0 ? 
+                                s.allPatients.map(p => `<li>${p.name} (ת.ז ${p.id}) - אירוע ${p.eventId}</li>`).join('') 
+                                : '<li>אין מטופלים</li>'}
+                        </ul>
+                    </div>
+
+                    <strong>רשימת אירועים:</strong>
+                    <table class="archive-table">
+                        <tr><th>מס'</th><th>קוד</th><th>כותרת</th><th>כתובת</th><th>סטטוס סיום</th></tr>
+                        ${s.events.map(e => `<tr><td>${e.id}</td><td>${e.codeKey}</td><td>${e.title}</td><td>${e.address}</td><td>${e.closed ? 'סגור' : 'לא נסגר'}</td></tr>`).join('')}
+                    </table>
+
+                    <div style="margin-top:5px; border-top:1px solid #ccc; padding-top:5px;">
+                        <strong>לוג הודעות:</strong><br>
+                        ${s.msgs.map(m => `<div>${m.time ? new Date(m.time).toLocaleTimeString() : ''} -> ${m.to}: ${m.text}</div>`).join('')}
+                    </div>
+                    
+                    <div style="margin-top:5px; border-top:1px solid #ccc; padding-top:5px; background:#fffef0; padding:5px;">
+                        <strong>יומן מבצעי מלא (לוג מערכת):</strong><br>
+                        <div style="max-height:100px; overflow-y:auto; font-family:monospace; font-size:10px;">
+                            ${s.systemLog ? s.systemLog.join('<br>') : 'אין נתונים'}
+                        </div>
+                    </div>
+
+                    <div style="margin-top:5px; color:#555; font-size:10px;">
+                        * נשמרה תמונת מצב של ${s.teamsSnapshot ? s.teamsSnapshot.length : 0} צוותים.
+                    </div>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    // --- ARAN Logic ---
+    function openAran() {
+        // Restriction: Only קצמ"ש can declare ARAN
+        if(currentUserRole !== 'קצמ"ש') {
+            return alert("רק קצמ\"ש רשאי להכריז נוהל אר\"ן.");
+            }
+
+        document.getElementById('overlay').style.display = 'block';
+        document.getElementById('aranModal').style.display = 'block';
+        if(!aranTimerInterval) {
+            aranTimerInterval = setInterval(() => {
+                aranSeconds++;
+            const m = Math.floor(aranSeconds/60).toString().padStart(2,'0');
+            const s = (aranSeconds%60).toString().padStart(2,'0');
+            document.getElementById('aranTimer').innerText = `${m}:${s}`;
+        }, 1000);
+        log("🛑 הוכרז נוהל אר\"ן!");
+        }
+    }
+
+    function updateAran(type, delta) {
+        if(aranStats[type] + delta < 0) return;
+        aranStats[type] += delta;
+        document.getElementById(`cnt-${type}`).innerText = aranStats[type];
+        const total = aranStats.red + aranStats.yellow + aranStats.green + aranStats.black;
+        document.getElementById('totalCasualties').value = total;
+        }
+
+    function closeAranEvent() {
+        if(!confirm("האם לסיים את נוהל האר\"ן?")) return;
+        clearInterval(aranTimerInterval);
+        aranTimerInterval = null; aranSeconds = 0;
+        document.getElementById('aranTimer').innerText = "00:00";
+        log("✅ נוהל אר\"ן הסתיים");
+        closeAll();
+    }
+
+    // --- NEW: Urgent Note Logic ---
+    function openUrgentNote(eventId) {
+        if(window.event) window.event.stopPropagation();
+        targetEventId = eventId;
+        document.getElementById('urgentNoteText').value = "";
+        document.getElementById('overlay').style.display = 'block';
+        document.getElementById('urgentNoteModal').style.display = 'block';
+        // Force Z-Index higher
+        document.getElementById('urgentNoteModal').style.zIndex = "10005";
+        }
+
+    function saveUrgentNote() {
+        const text = document.getElementById('urgentNoteText').value;
+        if(!text) return alert("לא ניתן לשלוח פתק ריק");
+        
+        const ev = DB.events.find(e => e.id === targetEventId);
+        if(ev) {
+            ev.urgentNotes.push({
+                        author: currentUserName,
+                        role: currentUserRole,
+                        text: text,
+                        time: new Date()
+            });
+            log(`נשלח פתק דחוף לקצמ"ש באירוע ${targetEventId}`);
+            
+                // SIMULATED PUSH NOTIFICATION
+                // In a real app this goes to the DB. Here we simulate it "jumping" to the Katzmash screen.
+            alert("✅ הפתק נשלח בהצלחה וקפץ למסך הקצמ\"ש!");
+            syncToCloud();
+            closeAll();
+            renderMgmtEvents(); // Update mgmt view if open
+            }
+            }
+    
+    // --- HOSPITALS LOGIC ---
+    function openHospitals() {
+        // PERMISSION CHECK: Toren cannot enter
+        if(currentUserRole === 'תורן 101') {
+            return alert("⛔ שגיאה: לתורן אין הרשאה להיכנס לניהול בתי חולים.");
+        }
+
+        document.getElementById('overlay').style.display = 'block';
+        document.getElementById('hospitalModal').style.display = 'block';
+        renderHospitals();
+    }
+
+    function renderHospitals() {
+        const el = document.getElementById('hospitalsListContainer');
+        el.innerHTML = hospitals.map((h, i) => `
+            <div class="hosp-row">
+                <b>${h.name}</b>
+                <div>
+                    <span class="hosp-status st-green" onclick="setHospStatus(${i}, 'green')" style="opacity:${h.status=='green'?1:0.2}; cursor:pointer"></span>
+                    <span class="hosp-status st-yellow" onclick="setHospStatus(${i}, 'yellow')" style="opacity:${h.status=='yellow'?1:0.2}; cursor:pointer"></span>
+                    <span class="hosp-status st-red" onclick="setHospStatus(${i}, 'red')" style="opacity:${h.status=='red'?1:0.2}; cursor:pointer"></span>
+                </div>
+            </div>
+        `).join('');
+    }
+
+    function setHospStatus(idx, status) {
+        hospitals[idx].status = status;
+        renderHospitals();
+    }
+
+    // --- UPDATED TRAINING SCENARIO (COMPLEX & DYNAMIC) ---
+    function startTrainingScenario() {
+        // EXCLUSIVE: ONLY KATZMASH
+        if(currentUserRole !== 'קצמ"ש') {
+            return alert("⛔ שגיאה: רק קצמ\"ש יכול להפעיל תרחיש אימון!");
+        }
+
+        const btn = document.getElementById('btnTraining');
+
+        // Check if running -> Stop it
+        if(trainingInterval) {
+            if(confirm("תרחיש אימון פעיל. האם לעצור אותו?")) {
+                clearInterval(trainingInterval);
+                trainingInterval = null;
+                btn.innerText = "🔥 הפעל תרחיש אימון";
+                btn.style.background = "#d35400";
+                log("🛑 תרחיש אימון נעצר על ידי קצמ\"ש.");
+            }
+            return;
+        }
+
+        // START NEW SCENARIO
+        const level = prompt("בחר רמת עומס לתרגיל (1 - קל עד 5 - קיצוני):", "2");
+        if(!level || isNaN(level)) return;
+        const difficulty = parseInt(level);
+        if(difficulty < 1 || difficulty > 5) return alert("אנא בחר מספר בין 1 ל-5");
+
+        // Calculate interval in ms (Level 1 = 20s, Level 5 = 3s)
+        const intervalMs = Math.max(3000, 20000 - (difficulty * 3500));
+        
+        btn.innerText = "⏹️ עצור תרחיש (פעיל: רמה " + difficulty + ")";
+        btn.style.background = "#c0392b";
+        
+        log(`🔥 תרחיש אימון הופעל ברמת עומס ${difficulty} (אירוע כל ${intervalMs/1000} שניות)`);
+
+        trainingInterval = setInterval(() => {
+            // Generate random event
+            const randomKeys = Object.keys(CODES);
+            const randomKey = randomKeys[Math.floor(Math.random() * randomKeys.length)];
+            const codeData = CODES[randomKey];
+            
+            // Random location near Jerusalem center (variation)
+            const rLat = 31.7683 + (Math.random() - 0.5) * 0.08;
+            const rLng = 35.2137 + (Math.random() - 0.5) * 0.08;
+
+            createSimEvent(
+                randomKey, 
+                codeData.name, 
+                'אירוע סימולטור אוטומטי', 
+                codeData.urg, 
+                Math.floor(Math.random() * 3), 
+                rLat, rLng
+            );
+        }, intervalMs);
+    }
+    
+    function createSimEvent(code, title, dispatch, urg, casual, lat, lng) {
+        const ev = {
+            id: `E-${nextId++}`,
+            codeKey: code,
+            title: title,
+            dispatchCode: dispatch,
+            urgency: urg,
+            casualties: casual,
+            address: 'תרגיל - סימולטור',
+            floor: 1, apt: 1, caller: 'מוקד תרגול', phone: '000', notes: 'נוצר אוטומטית ע"י המערכת',
+            lat: lat, lng: lng,
+            assigned: [], closed: false, startTime: new Date(), endTime: null,
+            history: [], patients: [], isIrregular: false, urgentNotes: []
+        };
+        DB.events.push(ev);
+        syncToCloud();
+        markers[ev.id] = L.marker([ev.lat, ev.lng], {icon: getIcon(getColor(ev.urgency))})
+            .addTo(map).bindPopup(`<b>${ev.id}</b><br>${ev.title}`);
+        renderEvents();
+        renderMgmt();
+        
+        // Play sound for new event in simulation
+        const sound = document.getElementById('alertSound');
+        if(sound) sound.play().catch(e=>{});
+    }
+
+    // NEW: Function to check protocol
+    function checkProtocol(code) {
+        if(window.event) window.event.stopPropagation();
+        if(PROTOCOLS[code]) {
+            alert(`📖 פרוטוקול רפואי (${code}):\n\n${PROTOCOLS[code].replace(/<br>/g, '\n')}`);
+            } else {
+            alert(`לא נמצא פרוטוקול ספציפי לקוד ${code}.\nיש לפעול לפי ההנחיות הכלליות: בדיקת הכרה, נשימה ודופק (ABC).`);
+        }
+    }
+    
+    // NEW: Send to National - UPDATED with logging and notes
+    function sendToNational(id) {
+         if(window.event) window.event.stopPropagation();
+         const ev = DB.events.find(e => e.id === id);
+         if(ev) {
+             const noteText = " [נמסר למוקד הארצי]";
+             // Avoid duplicate notes
+             if(!ev.notes.includes(noteText)) {
+                ev.notes += noteText;
+             }
+             // Log the action
+             log(`אירוע ${id} דווח למוקד הארצי`);
+             syncToCloud();
+             
+             // Refresh UI
+             renderEvents();
+             renderMgmtEvents();
+             
+             alert(`📡 אירוע ${id} עודכן: נמסר למוקד הארצי`);
+         }
+    }
+    
+    // NEW: Inventory Management Logic
+    function openInventory(teamId) {
+        if(window.event) window.event.stopPropagation();
+        currentInvTeam = teamId;
+        const team = DB.teams.find(t => t.id === teamId);
+        document.getElementById('invTeamId').innerText = teamId;
+        
+        const list = document.getElementById('invList');
+        list.innerHTML = INVENTORY_ITEMS.map(item => {
+            const isMissing = team.missingItems.includes(item);
+            return `
+            <div class="inv-item">
+                <span>${item}</span>
+                <button class="btn btn-sm" style="background:${isMissing ? '#27ae60' : '#c0392b'}; width:80px" onclick="toggleInvItem('${item}')">
+                   ${isMissing ? 'השלם ציוד' : 'סמן כחסר'}
+                </button>
+            </div>`;
+        }).join('');
+        
+        document.getElementById('overlay').style.display = 'block';
+        document.getElementById('inventoryModal').style.display = 'block';
+    }
+    
+    function toggleInvItem(item) {
+        // PERMISSION CHECK: Toren cannot change inventory
+        if(currentUserRole === 'תורן 101') {
+            return alert("⛔ שגיאה: לתורן אין הרשאה לסמן חוסרים בציוד.");
+        }
+
+        const team = DB.teams.find(t => t.id === currentInvTeam);
+        if(team.missingItems.includes(item)) {
+            team.missingItems = team.missingItems.filter(i => i !== item);
+        } else {
+            team.missingItems.push(item);
+        }
+        syncToCloud();
+        openInventory(currentInvTeam); // Refresh list
+        renderTeams(); // Update main UI icon
+    }
+    
+    // NEW: Toggle Disable Team Function
+    function toggleDisableTeam(teamId) {
+        // PERMISSION CHECK: Toren cannot disable teams
+        if(currentUserRole === 'תורן 101') {
+            return alert("⛔ שגיאה: לתורן אין הרשאה להשבית אמבולנסים.");
+        }
+
+        const team = DB.teams.find(t => t.id === teamId);
+        // Do not allow disabling if assigned to an event
+        if(team.assigned) {
+            alert("לא ניתן להשבית צוות פעיל! יש לסיים את האירוע קודם.");
+            return;
+        }
+
+        if(team.status === 'מושבת') {
+            team.status = 'פנוי';
+            log(`צוות ${teamId} חזר לשירות`);
+        } else {
+            team.status = 'מושבת';
+            log(`צוות ${teamId} הושבת`);
+        }
+        syncToCloud();
+        renderTeams();
+        renderMgmt();
+    }
+    
+    // NEW: Listen to Radio Logic
+    function listenToRadio(eventId) {
+        if(window.event) window.event.stopPropagation();
+        
+        // Check Permissions
+        if(currentUserRole === 'תורן 101') {
+            return alert("⛔ שגיאה: אין לך הרשאה להאזין לרשת הקשר!");
+        }
+
+        // Simulate Connection
+        const staticAudio = document.getElementById('staticSound');
+        if(staticAudio) {
+            staticAudio.currentTime = 0;
+            staticAudio.play();
+        }
+
+        alert(`🎙️ מתחבר לרשת הקשר של אירוע ${eventId}...\n(מאזין לדיווח מהשטח)`);
+    }
+
+    function renderEvents() {
+        const el = document.getElementById('activeEventsContainer');
+        
+        // CHECK WATCHDOG STATUS FOR EACH EVENT (Coloring red if urgent & unassigned > 2 mins)
+        const now = new Date();
+
+        el.innerHTML = DB.events.filter(e => !e.closed).map(e => {
+            // Watchdog Logic
+            const timeDiff = (now - e.startTime) / 1000 / 60; // minutes
+            const isCritical = (e.assigned.length === 0 && (e.urgency === 'דחוף' || e.urgency === 'נט"ן') && timeDiff > 2);
+            
+            return `
+            <div class="card ${selectedEventId === e.id ? 'selected' : ''} ${e.isIrregular ? 'irregular-bg' : ''} ${isCritical ? 'alert-critical' : ''}" onclick="selectedEventId='${e.id}'; renderEvents()">
+                <span class="badge" style="background:${getColor(e.urgency)}">${e.urgency}</span>
+                <div style="font-weight:bold; margin-bottom:2px">
+                    ${e.id} | <span style="color:#d35400">${e.dispatchCode}</span> | ${e.codeKey}
+                    <button class="btn btn-sm" style="background:#34495e; padding:1px 4px; font-size:10px; margin-right:5px" onclick="checkProtocol('${e.codeKey}')">📖 פרוטוקול</button>
+                    ${e.isIrregular ? '<span style="color:var(--irregular)"> ⭐ חריג</span>' : ''}
+                    <div style="font-size:11px; color:#555">${e.title}</div>
+                </div>
+                <div class="tiny">📍 ${e.address}</div>
+                <div class="tiny">🚑 ${e.assigned.length ? e.assigned.join(', ') : 'ממתין לשיבוץ'}</div>
+                ${e.patients.length > 0 ? `<div class="tiny" style="color:#8e44ad; font-weight:bold">🤒 ${e.patients.length} מטופלים</div>` : ''}
+                ${isCritical ? '<div style="color:red; font-weight:bold; font-size:11px;">⚠️ חריגת זמן! (מעל 2 דק ללא שיבוץ)</div>' : ''}
+                <div style="margin-top:8px; display:flex; flex-wrap:wrap; gap:5px">
+                    <button class="btn btn-sm" style="background:#e67e22; width:100%" onclick="openUrgentNote('${e.id}')">📩 פתק לקצמ"ש</button>
+                    <button class="btn btn-sm" style="background:#8e44ad; width:100%" onclick="openPatientModal('${e.id}')">👤 הוסף מטופל</button>
+                    <button class="btn btn-sm" style="background:#34495e; width:100%" onclick="listenToRadio('${e.id}')">🎙️ האזן לקשר</button> 
+                    <div style="display:flex; width:100%; gap:5px">
+                        <button class="btn btn-sm" style="background:#2980b9; flex:1" onclick="openEdit('${e.id}')">עריכה</button>
+                        <button class="btn btn-sm" style="background:#c0392b; flex:1" onclick="closeEvent('${e.id}')">סגירה</button>
+                    </div>
+                    <button class="btn btn-sm" style="background:#16a085; width:100%; margin-top:3px" onclick="sendToNational('${e.id}')">📡 דווח לארצי</button>
+                </div>
+            </div>
+        `;}).join('');
+                }
+
+    // WATCHDOG TIMER (Runs every 10 seconds to update red alerts)
+    setInterval(() => {
+        renderEvents();
+    }, 10000);
+
+    function renderTeams(filter = 'all') {
+        const el = document.getElementById('teamsList');
+        let filtered = DB.teams;
+        if(filter === 'נט"ן') filtered = DB.teams.filter(t => t.type === 'נט"ן');
+        if(filter === 'פנוי') filtered = DB.teams.filter(t => t.status === 'פנוי');
+
+        el.innerHTML = filtered.map(t => {
+            const hasShortage = t.missingItems && t.missingItems.length > 0;
+            const isDisabled = t.status === 'מושבת';
+            return `
+            <div class="card" onclick="toggleAssign('${t.id}')" style="${isDisabled ? 'background:#f2f2f2; opacity:0.8;' : ''}">
+                <button class="btn btn-sm" 
+                    style="position:absolute; bottom:5px; left:5px; top:auto; width:auto; background:${isDisabled ? '#2c3e50' : '#c0392b'}; font-size:10px; padding:2px 5px; z-index:10" 
+                    onclick="event.stopPropagation(); toggleDisableTeam('${t.id}')">
+                    ${isDisabled ? 'החזר לשירות' : '⛔'}
+                </button>
+
+                <div style="display:flex; justify-content:space-between; align-items:center">
+                    <div>
+                        <strong>${t.id}</strong> <span class="tiny">(${t.type})</span>
+                        ${t.assigned ? `<div class="tiny" style="color:#e67e22">אירוע: ${t.assigned}</div>` : ''}
+                        ${hasShortage ? '<div class="tiny" style="color:red; font-weight:bold">⚠️ חוסר ציוד!</div>' : ''}
+                    </div>
+                    <span class="status-tag" style="color:${t.status==='פנוי'?'#27ae60':(isDisabled?'#7f8c8d':'#d35400')}">${t.status}</span>
+                </div>
+                ${t.assigned ? `
+                <div style="margin-top:6px; display:flex; gap:4px">
+                    <button class="btn btn-sm" style="background:#f39c12; color:#fff" onclick="event.stopPropagation(); cycleStatus('${t.id}')">סטטוס ↻</button>
+                    <button class="btn btn-sm" style="background:#8e44ad" onclick="event.stopPropagation(); sendMsg('${t.id}')">💬</button>
+                    <button class="btn btn-sm" style="background:#2ecc71" onclick="event.stopPropagation(); callTeam('${t.id}')">📞</button>
+                </div>` : 
+                `<div style="margin-top:6px;">
+                    <button class="btn btn-sm" style="background:#95a5a6" onclick="openInventory('${t.id}')">🎒 ציוד</button>
+                 </div>`
+                }
+            </div>
+        `;}).join('');
+                }
+
+    function closeAll() {
+        document.querySelectorAll('#editModal, #msgModal, #aranModal, #mgmtModal, #patientModal, #overlay, #loginModal, #autoDispatchModal, #urgentNoteModal, #hospitalModal, #inventoryModal').forEach(e => e.style.display = 'none');
+        }
+
+    function openMgmt() {
+        // Restriction: Only אחמ"ש, קצמ"מ, or קצמ"ש can enter Mgmt
+        if(currentUserRole === 'תורן 101') {
+            return alert("רק אחמ\"ש, קצמ\"מ או קצמ\"ש רשאים להיכנס לניהול ובקרה.");
+            }
+
+        document.getElementById('overlay').style.display = 'block';
+        document.getElementById('mgmtModal').style.display = 'flex'; 
+        renderMgmt();
+        renderMgmtEvents();
+        renderMsgLog();
+        renderArchive(); // Render archive
+    }
+
+    function switchTab(tabName) {
+        document.querySelectorAll('.tab-pane').forEach(el => el.classList.remove('active'));
+        document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+        document.getElementById(`tab-${tabName}`).classList.add('active');
+        const btns = document.querySelectorAll('.tab-btn');
+        if(tabName === 'teams') btns[0].classList.add('active');
+        if(tabName === 'history') btns[1].classList.add('active');
+        if(tabName === 'notes') btns[2].classList.add('active');
+        if(tabName === 'msgs') btns[3].classList.add('active');
+        if(tabName === 'archive') btns[4].classList.add('active'); // Archive tab
+                        }
+
+    function saveShiftNotes() {
+        // EXCLUSIVE: ONLY KATZMASH
+        if(currentUserRole !== 'קצמ"ש') {
+            return alert("⛔ שגיאה: רק קצמ\"ש רשאי לכתוב ביומן משמרת!");
+        }
+
+        DB.shiftNotes = document.getElementById('shiftNotes').value;
+        const status = document.getElementById('noteSaveStatus');
+        status.style.display = 'inline';
+        setTimeout(() => status.style.display = 'none', 2000);
+        }
+
+    function renderMgmt() {
+        const tbody = document.getElementById('mgmtTableBody');
+        const freeTeamsCount = DB.teams.filter(t => t.status === 'פנוי').length;
+        const totalTeams = DB.teams.length;
+        const busyPercent = Math.round(((totalTeams - freeTeamsCount) / totalTeams) * 100);
+        
+        document.getElementById('bar-busy').style.width = busyPercent + '%';
+        document.getElementById('bar-free').style.width = (100 - busyPercent) + '%';
+        document.getElementById('loadText').innerText = busyPercent + '% עומס';
+        document.getElementById('stat-active-events').innerText = DB.events.filter(e => !e.closed).length;
+        document.getElementById('stat-free-teams').innerText = freeTeamsCount;
+        document.getElementById('stat-natan-busy').innerText = DB.teams.filter(t => t.type === 'נט"ן' && t.assigned).length;
+        document.getElementById('stat-total-events').innerText = DB.events.length;
+
+        const openEventOptions = DB.events.filter(e => !e.closed).map(e => `<option value="${e.id}">${e.id} - ${e.title}</option>`).join('');
+
+        tbody.innerHTML = DB.teams.map(t => `
+            <tr>
+                <td><b>${t.id}</b></td>
+                <td>${t.type}</td>
+                <td><span class="status-tag" style="background:${t.status==='פנוי'?'#d4edda':(t.status==='מושבת'?'#7f8c8d':'#f8d7da')}">${t.status}</span></td>
+                <td>
+                    <select onchange="directAssign('${t.id}', this.value)" style="width:120px" ${t.status==='מושבת'?'disabled':''}>
+                        <option value="">${t.assigned ? t.assigned : 'בחר לשבץ...'}</option>
+                        <option value="CLEAR">-- בטל שיבוץ --</option>
+                        ${openEventOptions}
+                    </select>
+                </td>
+                <td>
+                    <div id="crew-${t.id}">
+                        ${t.crew.map((p, idx) => `<span class="crew-tag">${p.name} (${p.role}) <b onclick="removeFromCrew('${t.id}', ${idx})" style="color:red; cursor:pointer">×</b></span>`).join('')}
+                    </div>
+                    <button class="btn btn-sm" onclick="addToCrew('${t.id}')" style="background:#27ae60">+</button>
+                </td>
+                <td>
+                    <button class="btn btn-sm" style="background:#3498db" onclick="sendMsg('${t.id}')">💬</button>
+                    <button class="btn btn-sm" style="background:#f39c12" onclick="cycleStatus('${t.id}'); renderMgmt();">↻</button>
+                </td>
+            </tr>
+        `).join('');
+        }
+
+    function renderMgmtEvents(filter = 'all') {
+        const tbody = document.getElementById('mgmtEventsBody');
+        let list = DB.events;
+        if(filter === 'open') list = DB.events.filter(e => !e.closed);
+        if(filter === 'closed') list = DB.events.filter(e => e.closed);
+        if(filter === 'irregular') list = DB.events.filter(e => e.isIrregular);
+
+        list.sort((a,b) => b.startTime - a.startTime);
+
+        tbody.innerHTML = list.map(e => {
+            // Secret Note Logic
+            let noteContent = "-";
+            if(e.urgentNotes && e.urgentNotes.length > 0) {
+                if(currentUserRole === 'קצמ"ש') {
+                    noteContent = `<div style="font-size:11px; color:red; max-height:50px; overflow-y:auto; border:1px solid red; padding:2px; background:#fff5f5">
+                        ${e.urgentNotes.map(n => `<b>${n.author}:</b> ${n.text}`).join('<br>')}
+                    </div>`;
+                } else {
+                    noteContent = `<span style="font-size:18px" title="יש פתק חסוי לקצמ&quot;ש">🔒</span>`;
+            }
+            }
+
+            return `
+            <tr class="${e.isIrregular ? 'row-irregular' : ''}">
+                <td>${e.isIrregular ? '⭐ חריג' : '-'}</td>
+                <td><b>${e.id}</b></td>
+                <td>${e.startTime.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</td>
+                <td>${e.title}</td>
+                <td>${e.address}</td>
+                <td><span style="color:${getColor(e.urgency)}; font-weight:bold">${e.urgency}</span></td>
+                <td>${noteContent}</td>
+                <td>${e.closed ? 'סגור' : 'פעיל'}</td>
+                <td>${e.history.length ? e.history.join(', ') : '-'}</td>
+                <td><button class="btn btn-sm" onclick="toggleIrregular('${e.id}')">${e.isIrregular ? 'בטל חריג' : 'סמן חריג'}</button></td>
+            </tr>`;
+            }).join('');
+    }
+
+    function toggleIrregular(eventId) {
+        const ev = DB.events.find(e => e.id === eventId);
+        if(ev) {
+            ev.isIrregular = !ev.isIrregular;
+            syncToCloud();
+            renderMgmtEvents();
+            renderEvents();
+            log(`אירוע ${eventId} סומן כ${ev.isIrregular ? 'חריג' : 'רגיל'}`);
+            }
+    }
+
+    function directAssign(teamId, eventId) {
+        // Restriction: Only קצמ"מ or קצמ"ש can assign
+        if(currentUserRole !== 'קצמ"מ' && currentUserRole !== 'קצמ"ש') {
+            alert("רק קצמ\"מ או קצמ\"ש רשאים לשבץ או לבטל אמבולנסים.");
+            renderMgmt(); // Reset dropdown
+            return;
+        }
+
+        if(!eventId) return;
+        const team = DB.teams.find(t => t.id === teamId);
+        
+        // CHECK IF DISABLED
+        if(team.status === 'מושבת') {
+             alert("הצוות מושבת ולא יכול לקבל קריאות.");
+             renderMgmt();
+             return;
+        }
+
+        if(eventId === "CLEAR") {
+            if(team.assigned) {
+                const ev = DB.events.find(e => e.id === team.assigned);
+                ev.assigned = ev.assigned.filter(x => x !== teamId);
+                team.assigned = null; team.status = 'פנוי';
+                }
+            } else {
+            const ev = DB.events.find(e => e.id === eventId);
+            if(team.assigned && team.assigned !== eventId) return alert("הצוות תפוס באירוע אחר!");
+            if(!team.assigned) {
+                team.assigned = eventId; team.status = 'בדרך';
+                ev.assigned.push(teamId);
+                if(!ev.history.includes(teamId)) ev.history.push(teamId);
+                }
+            }
+        
+        syncToCloud();
+        updateMapRoutes(); // Update lines
+        renderTeams(); renderEvents(); renderMgmt();
+    }
+
+    function addToCrew(teamId) {
+        const name = prompt("הכנס שם איש צוות:");
+        if(name) { 
+            const role = prompt("הכנס תפקיד (נהג / חובש / פרמדיק):", "חובש");
+            DB.teams.find(t => t.id === teamId).crew.push({name: name, role: role}); 
+            syncToCloud();
+            renderMgmt(); 
+        }
+    }
+
+    function removeFromCrew(teamId, idx) {
+        DB.teams.find(t => t.id === teamId).crew.splice(idx, 1);
+        syncToCloud();
+        renderMgmt();
+    }
+
+    window.onload = () => {
+        document.getElementById('overlay').style.display = 'block';
+        }
+    renderTeams();
+</script>
+<div id="aranToolbar" style="position: absolute; top: 70px; left: 20px; z-index: 2000; background: rgba(255,255,255,0.9); padding: 10px; border-radius: 8px; box-shadow: 0 0 15px rgba(0,0,0,0.2); display: none; flex-direction: column; gap: 8px; border: 2px solid #e74c3c;">
+    <div style="font-weight: bold; font-size: 12px; text-align: center; border-bottom: 1px solid #ccc; padding-bottom: 5px;">כלי ניהול זירה</div>
+    <button class="btn btn-sm" style="background:#e74c3c" onclick="setAranTool('🔴')">פצוע קשה</button>
+    <button class="btn btn-sm" style="background:#f1c40f; color:black" onclick="setAranTool('🟡')">פצוע בינוני</button>
+    <button class="btn btn-sm" style="background:#27ae60" onclick="setAranTool('🟢')">פצוע קל</button>
+    <button class="btn btn-sm" style="background:#2c3e50" onclick="setAranTool('💀')">הרוג</button>
+    <button class="btn btn-sm" style="background:#3498db" onclick="setAranTool('label')">הוסף כותרת</button>
+    <button class="btn btn-sm" style="background:#95a5a6" onclick="clearAranMap()">נקה זירה</button>
+    <button class="btn btn-sm" style="background:#333" onclick="closeAranTools()">סגור</button>
+</div>
+
+<script>
+let currentTool = null;
+let aranMarkers = [];
+
+    // פונקציה לבדיקת הרשאה והצגת כלים - תקרא לזה כשמכריזים אר"ן
+function checkAranAccess() {
+    if (typeof currentUserRole !== 'undefined' && currentUserRole === 'קצמ"ש') {
+        document.getElementById('aranToolbar').style.display = 'flex';
+        alert("שלום קצמ\"ש, כלי עריכת המפה הופעלו בצד שמאל.");
+        } else {
+        alert("הודעה: רק קצמ\"ש יכול לערוך את מפת הזירה.");
+        }
+    }
+
+function setAranTool(tool) {
+    currentTool = tool;
+    alert("כלי נבחר: " + (tool === 'label' ? "כותרת" : tool) + " - כעת לחץ על המפה במיקום הרצוי.");
+    }
+
+    // התחברות למפה הקיימת שלך (Leaflet)
+setTimeout(() => {
+    if (typeof map !== 'undefined') {
+        map.on('click', function(e) {
+            if (!currentTool) return;
+
+            if (currentTool === 'label') {
+                let txt = prompt("מה לכתוב בכותרת?");
+                if (txt) {
+                    let label = L.marker(e.latlng, {
+                                                icon: L.divIcon({ className: 'my-label', html: `<div style="background:white; border:1px solid black; padding:2px; font-weight:bold; white-space:nowrap;">${txt}</div>`, iconSize: [100, 20] })
+                    }).addTo(map);
+                    aranMarkers.push(label);
+            }
+            } else {
+                let marker = L.marker(e.latlng, {
+    icon: L.divIcon({ className: 'my-piont', html: `<div style="font-size:20px;">${currentTool}</div>`, iconSize: [25, 25] })
+    }).addTo(map);
+                aranMarkers.push(marker);
+                }
+    });
+    }
+    }, 2000);
+
+function clearAranMap() {
+    if (confirm("האם למחוק את כל הסימונים מהמפה?")) {
+        aranMarkers.forEach(m => map.removeLayer(m));
+        aranMarkers = [];
+    }
+    }
+
+function closeAranTools() {
+    document.getElementById('aranToolbar').style.display = 'none';
+    currentTool = null;
+    }
+
+    // הוספת כפתור הפעלה לחלונית האר"ן הקיימת
+setTimeout(() => {
+    let aranPopup = document.getElementById('aranModal');
+    if (aranPopup) {
+        let btn = document.createElement('button');
+        btn.className = "btn";
+        btn.style.marginTop = "10px";
+        btn.style.background = "#2c3e50";
+        btn.innerText = "ניהול זירה על מפה (קצמ\"ש)";
+        btn.onclick = checkAranAccess;
+        aranPopup.appendChild(btn);
+        }
+        }, 1000);
+</script>
+
+</body>
+</html>
